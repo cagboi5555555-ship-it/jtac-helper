@@ -155,4 +155,7 @@ const f1 = fiveOf('Hawg 1-1, Viper, advise ready for 5-line. Line 1, Viper, type
 assert.deepStrictEqual([f1.c1, f1.c2, f1.c3, f1.c4, f1.c5], ['Type 2, bomb on target', 'My position grid 123 456, marked by strobe', 'Target location, from my position bearing 270, 800 meters', 'Enemy squad in the treeline, marked by IR pointer', 'Danger close, attack north to south'], 'numbered 5-line');
 const f2 = fiveOf('Hawg 1-1, Viper, advise ready for 5-line. Viper, fire for effect. My position marked by green smoke. Target location bearing 090, 300 meters. Target, two technicals, marked by IR pointer. Remarks, danger close, initials J M.');
 assert.ok(/fire for effect/i.test(f2.c1) && /green smoke/i.test(f2.c2) && /bearing 090/i.test(f2.c3) && /technicals/i.test(f2.c4) && /danger close/i.test(f2.c5), `5-line by its words, got ${JSON.stringify(f2)}`);
+const rb = brief(parse('Hawg 1-1, Viper, advise ready for 9-line. Lines 1 through 3 N/A. Elevation 380 MSL, truck, grid 123 456. No mark. South 800 meters. Egress left pull. Hawg 1-1, readback, 380 MSL, grid 123 456, south 800.', hawg), 'casNineLine');
+assert.strictEqual(rb.n9, 'Egress left pull', `the pilot's readback is not part of the egress, got ${rb.n9}`);
+assert.strictEqual(rb.n4, '380 MSL');
 console.log('parse passed');

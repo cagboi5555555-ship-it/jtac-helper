@@ -13,7 +13,7 @@ const DIR = '(?:north|south|east|west)';
 
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const tidy = (s, stops) => cap(s.replace(stops ? /\s*,\s*/g : /\s*,\s*|(?<!\d)\.(?!\d)\s*/g, ', ').replace(/(?:,\s*){2,}/g, ', ').replace(/^[\s,.]+|[\s,.]+$/g, '').replace(/\s+/g, ' '));
+const tidy = (s, stops) => cap(s.replace(/\s*\|\s*/g, ', ').replace(stops ? /\s*,\s*/g : /\s*,\s*|(?<!\d)\.(?!\d)\s*/g, ', ').replace(/(?:,\s*){2,}/g, ', ').replace(/^[\s,.]+|[\s,.]+$/g, '').replace(/\s+/g, ' '));
 const digits = (s) => s.replace(/\D/g, '');
 
 // Whisper looping on noise: the same words three times running ("of the top of the top of the top")
@@ -138,7 +138,10 @@ function numbered(text, five = false) {
 function nineLine(raw) {
   const listed = numbered(corrections(raw));
   if (listed) return listed;
-  const text = corrections(raw).replace(/\bfriendl(?:y|ies)\b|\bmarked[\s,.]*(?:by|with)\b/g, ' ');  // the row's name, said before its value
+  let text = corrections(raw).replace(/\bfriendl(?:y|ies)\b|\bmarked[\s,.]*(?:by|with)\b/g, ' ');  // the row's name, said before its value
+  // after the egress, the pilot's callsign starts a readback: none of it is the brief
+  const egress = new RegExp(FIELDS.find((f) => f[0] === 'n9')[1].source).exec(text);
+  if (egress && text.indexOf('|', egress.index) > 0) text = text.slice(0, text.indexOf('|', egress.index));
   const v = {}, spans = [], unsure = [], options = {};
   for (const [field, re] of FIELDS) {
     for (const m of text.matchAll(re)) {
@@ -160,7 +163,10 @@ function nineLine(raw) {
         v.n6 = `Grid ${letters ? `${letters} ` : ''}${d.slice(0, d.length / 2)} ${d.slice(d.length / 2)}`;
       } else if (field === 'n7') v.n7 = cap(m[1]).replace(/\bir\b/gi, 'IR');
       else if (field === 'n8') { if (!m[4] && !m[3] && v.n8) continue; v.n8 = m[4] ? 'No factor' : `${cap(m[1].replace(/[\s-]+/g, '-'))} ${digits(m[2])} ${/^k/.test(m[3] || '') ? 'km' : 'm'}`; }
-      else if (field === 'n9') { v.n9 = tidy(text.slice(m.index)); spans.push({ field, from: m.index, to: text.length }); break; }
+      else if (field === 'n9') {
+        const end = text.indexOf('|', m.index) < 0 ? text.length : text.indexOf('|', m.index);  // the egress ends where the pilot starts a readback
+        v.n9 = tidy(text.slice(m.index, end)); spans.push({ field, from: m.index, to: end }); break;
+      }
       spans.push({ field, from: m.index, to: m.index + m[0].length });
     }
   }
@@ -263,7 +269,7 @@ function parse(heard, { me = '', jtacs = [] } = {}) {
   const mine = me ? new RegExp(`\\b${me.toLowerCase().replace(/[^a-z0-9]+/g, '[\\s,.-]*')}\\b[\\s,.]*(?:yes[\\s,.]*)?(?:ready|copy|go ahead|send it)?`, 'g') : null;
   // and the JTAC saying their own callsign again ("BLADE 1-1, NARCO, 1-3 alpha 2") is not a value either
   const theirs = jtacs.length ? new RegExp(`\\b(?:${jtacs.map((j) => j.toLowerCase().replace(/[^a-z0-9]+/g, '[\\s,.-]*')).join('|')})\\b`, 'g') : null;
-  const body = (t) => { let out = mine ? t.replace(mine, ' ') : t; if (theirs) out = out.replace(theirs, ' '); return out; };
+  const body = (t) => { let out = mine ? t.replace(mine, ' | ') : t; if (theirs) out = out.replace(theirs, ' '); return out; };
   const NINE_START = /\b(?:lines?[\s,.]*[1-9][\s,.]*(?:through|thru|-|to)[\s,.]*[1-9]|[1-9][\s,.]*(?:through|thru)[\s,.]*[1-9]|elevation|grid)\b|\b\d(?:[\s,.-]*\d)*[\s,.]*(?:feet|ft)?[\s,.]*msl\b|(?:^|[.;!?]\s+)(?:line[\s,.:]*)?1[\s,.:]+(?=[a-z])/;
   if (!parts.some((p) => p.type === 'casNineLine')) {
     const i = parts.findIndex((p) => (p.type === 'gamePlan' || p.type === 'intro') && NINE_START.test(p.text));
