@@ -39,7 +39,7 @@ function pickDisplays() {
 const MIN_W = 360;
 const MIN_H = 400;
 const COMPACT_W = 480;
-const PILL_W = 330;
+const PILL_W = 330, PILL_ASK_W = 420;
 
 function fullBounds(display) {
   const wa = display.workArea;
@@ -96,10 +96,15 @@ function createKneeboard(root, cfg, display) {
   return win;
 }
 
-function createPill(root, display) {
-  const wa = display.workArea;
+function pillBounds(display, at, asking = false) {
+  const wa = display.workArea, w = asking ? PILL_ASK_W : PILL_W;
+  const x = at === 'left' ? wa.x + 12 : at === 'center' ? wa.x + Math.round((wa.width - w) / 2) : wa.x + wa.width - w - 12;
+  return { x, y: wa.y + 12, width: w, height: asking ? 118 : 44 };
+}
+
+function createPill(root, display, at) {
   const win = new BrowserWindow({
-    x: wa.x + wa.width - PILL_W - 12, y: wa.y + 12, width: PILL_W, height: 44,
+    ...pillBounds(display, at),
     frame: false, resizable: false, show: false, transparent: true, skipTaskbar: true,
     alwaysOnTop: true, focusable: false, title: 'JTAC Helper pill',
     webPreferences: {
@@ -137,5 +142,5 @@ function ensureVisible(win) {
 }
 
 module.exports = {
-  createKneeboard, createPill, pickDisplays, ensureVisible, compactBounds, fullBounds, resize, uiPath, trustedSender
+  createKneeboard, createPill, pillBounds, pickDisplays, ensureVisible, compactBounds, fullBounds, resize, uiPath, trustedSender
 };

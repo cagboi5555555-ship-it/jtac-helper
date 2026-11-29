@@ -1,37 +1,34 @@
 'use strict';
-// Pilot mode: what a recording turns into. The speech engine is not wired in yet, so a stop
-// returns SAMPLE (the BLADE 1-1 / NARCO clip); `fill` is the part that stays.
-// shortcut: SAMPLE stands in for speech-to-text + parser, replace once enough clips are reviewed.
+// Pilot mode: turns what was heard into cards. SAMPLE_HEARD is a real transcript (BLADE 1-1 / NARCO),
+// used by the tests and the mock speech engine.
+const { parse } = require('./parse');
 
 const LABELS = ['Game plan', '9-line', '5-line', 'Other'];
 
-const SAMPLE = {
-  jtac: 'NARCO',
-  heard: 'BLADE 1-1, NARCO, advise ready for game plan. Type 2 control, bomb on target, request high angle, guns, ' +
-    'strafe. Advise ready for 9-line. 1 through 3 N/A. Elevation 380 MSL. Enemy squad-sized element. Grid VC 150 141. ' +
-    'No mark. East 50 meters. Left pull, back to the overhead following engagement. Advise ready for remarks. ' +
-    'Final attack direction north-south or reciprocal. You are danger close, Juliet Mike.',
-  briefs: [
-    { type: 'gamePlan', values: { gp1: 'Type 2', gp2: 'Bomb on target', gp3: 'High angle, guns, strafe' } },
-    { type: 'casNineLine', unsure: ['n9'], values: {
-      n1: 'N/A', n2: 'N/A', n3: 'N/A', n4: '380 MSL', n5: 'Enemy squad-sized element', n6: 'Grid VC 150 141',
-      n7: 'No mark', n8: 'East 50 m', n9: 'Left pull, back to the overhead following engagement',
-      n10: 'Final attack direction north-south or reciprocal. DANGER CLOSE, initials J.M.' } }
-  ]
-};
+const SAMPLE_HEARD = 'BLADE 1-1, NARCO. Advisory game plan, type 2 control, bomb on target, quest, high angle, gun, straight. ' +
+  'Advisory for 9-line. Lines 1 through 3, NA, elevation, 3-8-0, MSL, enemy squad, says element, grid, victor, charlie, ' +
+  '1-5-0-1-4-1, no mark, east, 50 meters, left, pull back to the bird, follow engagement, advisory for marks. Final, attack ' +
+  'direction, north-south, reciprocal, you are danger, close, Julie, Mike. BLADE 1-1.';
 
 function fill(workspace, board, result, jtac, stamp) {
   const made = [];
-  for (const brief of result.briefs) {
+  const who = result.jtac || jtac || 'JTAC';
+  const plan = result.briefs.find((b) => b.type === 'gamePlan');
+  const attacks = result.briefs.filter((b) => b.type === 'casNineLine' || b.type === 'ccaFiveLine');
+  if (plan) for (const a of attacks) a.values = { ...plan.values, ...a.values };
+  let set = '';
+  for (const brief of result.briefs.filter((b) => !(b === plan && attacks.length))) {
+    if (!Object.keys(brief.values).length) continue;
     const card = workspace.addCard(board, brief.type);
     if (!card) continue;
-    card.name = `${jtac || result.jtac || 'JTAC'} ${card.name.replace(/ \d+$/, '')} ${stamp}`.slice(0, 60);
-    card.context = { ...card.context, mine: jtac || result.jtac || '' };
+    card.name = `${who} · ${stamp}${brief.target ? ` · ${brief.target}/${brief.of}` : ''}`;
+    card.context = { ...card.context, mine: who };
+    if (brief.target) { set = set || card.id; Object.assign(card.context, { set, target: brief.target }); }
     for (const [key, value] of Object.entries(brief.values)) workspace.edit(card, key, value);
     card.undoStack = [];
-    made.push({ id: card.id, unsure: brief.unsure || [] });
+    made.push({ id: card.id, unsure: brief.unsure || [], options: brief.options || {} });
   }
   return made;
 }
 
-module.exports = { LABELS, SAMPLE, fill };
+module.exports = { LABELS, SAMPLE_HEARD, parse, fill };

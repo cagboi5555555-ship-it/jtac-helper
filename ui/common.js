@@ -35,5 +35,16 @@ window.UI = (() => {
   }
   document.querySelectorAll('[data-window]').forEach(b=>b.addEventListener('click',()=>host('window',b.dataset.window)));
   decorate();
-  return {$,host,decorate,bridge,toast};
+  // the next key press as an Electron accelerator ("Ctrl+F9"); '' clears (Backspace, Delete), null cancels (Escape)
+  function captureKey(done) {
+    const take = event => {
+      if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
+      event.preventDefault(); event.stopPropagation(); window.removeEventListener('keydown', take, true);
+      if (event.key === 'Escape') return done(null);
+      const name = /^F\d{1,2}$/.test(event.key) ? event.key : /^[a-z0-9]$/i.test(event.key) ? event.key.toUpperCase() : '';
+      done(name ? [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('+') : '');
+    };
+    window.addEventListener('keydown', take, true);
+  }
+  return {$,host,decorate,bridge,toast,captureKey};
 })();

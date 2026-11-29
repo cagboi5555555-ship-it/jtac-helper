@@ -89,6 +89,11 @@ for (const id of require('../workspace').TYPES) {
   p.validate();
   assert.strictEqual(p.data.role, 'pilot');
   assert.deepStrictEqual(p.data.pilot.jtacs, ['NARCO', '7', 'X'.repeat(40)], 'JTAC callsigns are cleaned');
+  p.data.pilot = { pill: 'no', pillAt: 'middle', alwaysListen: 1, bufferSec: 4, engine: 'turbo', keepClips: false };
+  p.validate();
+  assert.deepStrictEqual(p.data.pilot, { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, engine: 'auto', keepClips: false, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' } },
+    'bad pilot settings fall back to safe defaults');
+  assert.strictEqual(p.data.checkUpdates, true, 'update checks are on by default');
   p.data.role = 'admin'; p.validate();
   assert.strictEqual(p.data.role, 'jtac', 'an unknown role falls back to JTAC');
 }

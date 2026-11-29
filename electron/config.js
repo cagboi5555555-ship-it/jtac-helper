@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { TYPES: BRIEF_IDS, DEFAULT_TYPE } = require('./workspace');
 
+const KEY = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:F(?:[1-9]|1[0-9]|2[0-4])|[A-Z0-9]|num[0-9])$/;
 const DEFAULTS = {
   version: 1,
   callsigns: { mine: '', aircraft: '' },
@@ -11,8 +12,10 @@ const DEFAULTS = {
     presentation: { readMode: false, textScale: 1, sidebarCollapsed: false } },
   workspace: { activeBrief: DEFAULT_TYPE },
   startWithWindows: false,
+  checkUpdates: true,
+  setupDone: false,
   role: 'jtac',
-  pilot: { jtacs: [] },
+  pilot: { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, engine: 'auto', keepClips: true, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' } },
   smart: { enabled: false, airframeInCallsign: true, ordnance: ['Hydra 70', '30 mm M230', 'AGM-114'],
     capabilities: ['Laser', 'IR pointer', 'FLIR'], roster: {} }
 };
@@ -92,7 +95,15 @@ class Config {
       || DEFAULTS.callsigns.aircraft).slice(0, 40);
     d.startWithWindows = d.startWithWindows === true;
     d.role = d.role === 'pilot' ? 'pilot' : 'jtac';
-    d.pilot = { jtacs: words(isObject(d.pilot) ? d.pilot.jtacs : [], 10).map((v) => v.toUpperCase()) };
+    d.checkUpdates = d.checkUpdates !== false;
+    d.setupDone = d.setupDone === true;
+    const p = isObject(d.pilot) ? d.pilot : {};
+    d.pilot = { jtacs: words(p.jtacs, 10).map((v) => v.toUpperCase()), pill: p.pill !== false,
+      pillAt: ['left', 'center', 'right'].includes(p.pillAt) ? p.pillAt : 'right', alwaysListen: p.alwaysListen === true,
+      onlyMine: p.onlyMine !== false, bufferSec: [10, 15, 30, 60].includes(p.bufferSec) ? p.bufferSec : 15,
+      engine: ['auto', 'light', 'strong'].includes(p.engine) ? p.engine : 'auto', keepClips: p.keepClips !== false,
+      recordingsDir: typeof p.recordingsDir === 'string' && p.recordingsDir.length < 500 ? p.recordingsDir : '',
+      keys: Object.fromEntries(['record', 'pick1', 'pick2'].map((k) => [k, KEY.test(p.keys?.[k]) ? p.keys[k] : ''])) };
     const presentation = isObject(d.kneeboard.presentation) ? d.kneeboard.presentation : {};
     d.kneeboard.presentation = {
       readMode: presentation.readMode === true,

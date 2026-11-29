@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'"><title>JTAC Helper</title><link rel="stylesheet" href="shared.css"><link rel="stylesheet" href="board.css"><script src="common.js" defer></script><script src="board.js" defer></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src data:; connect-src 'none'"><title>JTAC Helper</title><link rel="stylesheet" href="shared.css"><link rel="stylesheet" href="board.css"><script src="common.js" defer></script><script src="board.js" defer></script></head>
 <body>
 <header class="windowbar"><span class="windowbrand">JTAC Helper</span><span class="save-error" id="save-error" role="alert" hidden></span><div class="windowcontrols"><button data-window="min" aria-label="Minimize" data-icon="minimize"></button><button data-window="max" aria-label="Maximize or restore" data-icon="maximize"></button><button data-window="close" aria-label="Close app" data-icon="close"></button></div></header>
 <div class="strip" id="strip"><nav class="tabs" id="tabs" aria-label="Briefs"></nav><div class="strip-actions"><button class="button" id="strip-clear" title="Clear this card · Ctrl+Z undoes">Clear</button><button class="icon-button" id="strip-more" aria-label="More brief actions" aria-expanded="false" data-icon="more"></button><button class="icon-button strip-close" data-window="close" aria-label="Close app" data-icon="close"></button></div></div>
@@ -12,7 +12,7 @@
   </aside>
   <main class="main">
     <div class="update" id="update" hidden><span id="update-text"></span><button class="button update-now" id="update-now" type="button">Update now</button><button class="button" id="update-later" type="button">Later</button></div>
-    <div class="listen" id="listen" hidden><button class="button record" id="record" type="button"><i></i><span>Record</span></button><span class="listen-state" id="listen-state">Ready</span><button class="pick jtac" id="listen-jtac" type="button" title="Switch JTAC"></button><span class="listen-labels" id="listen-labels" aria-label="What is coming"></span><button class="button" id="heard-toggle" type="button" hidden>What I heard</button></div>
+    <div class="listen" id="listen" hidden><button class="button record" id="record" type="button"><i></i><span>Record</span></button><span class="listen-state" id="listen-state">Ready</span><button class="pick jtac" id="listen-jtac" type="button" title="Switch JTAC"></button><span class="listen-labels" id="listen-labels" aria-label="What is coming"></span><button class="button" id="heard-toggle" type="button" hidden>What I heard</button><button class="button" id="recordings-open" type="button">Recordings</button></div>
     <p class="heard" id="heard" hidden></p>
     <div class="toolbar"><button class="icon-button" id="sidebar-toggle" aria-label="Toggle brief list" data-icon="sidebar"></button><span class="template-name" id="template-name"></span><div class="toolbar-actions"><button class="button" id="read-mode" aria-pressed="false" data-icon="read">Read</button><button class="button" id="copy" title="Copy this brief" data-icon="copy">Copy</button><button class="icon-button" id="more" aria-label="More brief actions" aria-expanded="false" data-icon="more"></button></div></div>
     <div class="menu brief-menu" id="brief-menu" hidden><button id="menu-new" class="narrow-only">New brief <span>Ctrl+N</span></button><button id="duplicate">Duplicate brief</button><button id="edit-layout">Edit layout</button><button id="undo">Undo <span>Ctrl+Z</span></button><button id="redo">Redo <span>Ctrl+Shift+Z</span></button><hr><button id="size-compact">Compact size</button><button id="size-full">Full size</button><button id="menu-settings" class="narrow-only">Settings</button><hr><button id="clear">Clear fields</button><button id="delete" class="danger">Delete brief</button></div>
@@ -20,12 +20,27 @@
       <div class="brief-heading"><input id="brief-title" aria-label="Brief name" maxlength="60" spellcheck="false"><span class="filled-count" id="filled-count"></span></div>
       <div class="context" id="context"><label>Aircraft <input id="aircraft" aria-label="Aircraft callsign" maxlength="40" spellcheck="false"></label><span class="context-separator">/</span><label>Controller <input id="controller" aria-label="Controller callsign" maxlength="40" spellcheck="false"></label></div>
       <p class="hail" id="hail"></p>
+      <section class="plan" id="plan" hidden><span class="plan-head">Game plan</span><div class="plan-fields" id="plan-fields"></div></section>
       <div class="brief-fields" id="fields"></div>
       <button class="button outline clear-bottom narrow-only" id="clear-bottom" title="Ctrl+Z undoes">Clear card</button>
-      <p class="entry-tip">Click a value to type. Enter moves to the next field.</p>
     </article></div>
   </main>
 </div>
+<dialog id="setup" class="setup" aria-labelledby="setup-title"><div class="setup-body">
+  <p class="setup-step" id="setup-step"></p>
+  <section data-step="0"><h2 id="setup-title">Welcome to JTAC Helper</h2><p class="setup-lead">Who are you on the radio?</p>
+    <div class="setup-roles"><button type="button" class="setup-role" data-role="jtac"><strong>JTAC</strong><span>You give the briefs. Cards to fill fast and read back.</span></button><button type="button" class="setup-role" data-role="pilot"><strong>Pilot</strong><span>You get the briefs. Press Record and the cards fill themselves.</span></button></div></section>
+  <section data-step="1" hidden><h2>Your callsign</h2><p class="setup-lead" id="setup-cs-lead"></p>
+    <label class="setup-field"><span>Your callsign</span><input id="setup-callsign" maxlength="40" spellcheck="false"></label>
+    <label class="setup-field" id="setup-jtacs-row"><span>JTACs you work with</span><input id="setup-jtacs" maxlength="200" spellcheck="false" placeholder="NARCO, VOODOO 2-2"></label></section>
+  <section data-step="2" hidden><h2>Keys and pill</h2><p class="setup-lead">Keys work while the game is in front. Click one, then press the key. Leave them empty to use the pill with the mouse.</p>
+    <div class="setup-picks" id="setup-keys"><button type="button" class="pick" data-key="record"></button><button type="button" class="pick" data-key="pick1"></button><button type="button" class="pick" data-key="pick2"></button></div>
+    <p class="setup-lead">The pill sits on top of the game and asks when it is unsure.</p>
+    <div class="setup-picks" id="setup-pill"><button type="button" class="pick" data-pill="left">Top left</button><button type="button" class="pick" data-pill="center">Top centre</button><button type="button" class="pick" data-pill="right">Top right</button><button type="button" class="pick" data-pill="off">No pill</button></div></section>
+  <section data-step="3" hidden><h2>Text size</h2><p class="setup-lead">How big the briefs read. Everything here can be changed later in Settings.</p>
+    <div class="setup-picks" id="setup-scale"><button type="button" class="pick" data-scale="0.85">S</button><button type="button" class="pick" data-scale="1">M</button><button type="button" class="pick" data-scale="1.2">L</button><button type="button" class="pick" data-scale="1.4">XL</button></div></section>
+  <div class="setup-actions"><button type="button" class="button" id="setup-later">Set up later</button><span></span><button type="button" class="button outline" id="setup-back">Back</button><button type="button" class="button primary" id="setup-next">Continue</button></div>
+</div></dialog>
 <dialog id="new-dialog" aria-labelledby="new-dialog-title"><div class="dialog-head"><h2 id="new-dialog-title">New brief</h2><button class="icon-button" id="new-close" aria-label="Close" data-icon="close"></button></div><div class="dialog-body" id="template-picker"></div></dialog>
 <dialog id="layout-dialog" aria-labelledby="layout-title"><div class="dialog-head"><h2 id="layout-title">Edit layout</h2><button class="icon-button" id="layout-close" aria-label="Close" data-icon="close"></button></div>
   <div class="dialog-body">
@@ -36,6 +51,13 @@
     <button class="button outline" id="layout-add" data-icon="plus">Add row</button>
   </div>
   <div class="layout-foot"><button class="button" id="layout-reset" hidden>Reset to default</button><button class="button danger" id="layout-delete" hidden>Delete brief</button><span class="layout-spacer"></span><button class="button" id="layout-cancel">Cancel</button><button class="button primary" id="layout-save">Save</button></div>
+</dialog>
+<dialog id="recordings-dialog" aria-labelledby="recordings-title"><div class="dialog-head"><h2 id="recordings-title">Recordings</h2><button class="icon-button" id="recordings-close" aria-label="Close" data-icon="close"></button></div><div class="dialog-body"><div class="rec-top"><p class="rec-dir" id="recordings-dir"></p><button class="button outline" id="recordings-add" type="button">Add recording…</button></div><div id="recordings-list"></div><p class="empty" id="recordings-empty" hidden>No recordings yet. Press Record when a brief starts.</p></div></dialog>
+<dialog id="review-dialog" class="review" aria-labelledby="review-title"><div class="dialog-head"><h2 id="review-title">Review</h2><button class="icon-button" id="review-close" aria-label="Close" data-icon="close"></button></div>
+  <div class="dialog-body"><div class="review-top"><button class="button outline" id="review-play" type="button">▶ Play all</button><button class="button outline" id="review-stop" type="button">Stop</button><span class="review-hint">▶ plays that part. ✓ if right; edit the text if not.</span></div>
+    <audio id="review-audio" preload="auto"></audio><p class="heard" id="review-heard"></p><div id="review-rows"></div><p class="empty" id="review-empty" hidden>Nothing was placed from this recording. Note what was said below.</p>
+    <textarea id="review-notes" rows="2" placeholder="Anything missed or wrong (optional)"></textarea></div>
+  <div class="layout-foot"><span class="layout-spacer"></span><button class="button" id="review-cancel" type="button">Close</button><button class="button primary" id="review-save" type="button">Save review</button></div>
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 </body></html>

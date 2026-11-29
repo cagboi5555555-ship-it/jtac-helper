@@ -1,0 +1,107 @@
+'use strict';
+// Real clips (faster-whisper large-v3-turbo transcripts, reviewed by ear) plus hand-made edge cases.
+const assert = require('assert');
+const { parse } = require('../parse');
+
+const ctx = { me: 'BLADE 1-1', jtacs: ['NARCO'] };
+const brief = (r, type) => r.briefs.find((b) => b.type === type)?.values || {};
+
+const clips = [
+  { name: 'fast controller, danger close',
+    heard: 'BLADE 1-1, NARCO. Advisory game plan, type 2 control, bomb on target, quest, high angle, gun, straight. Advisory for 9-line. Lines 1 through 3, NA, elevation, 3-8-0, MSL, enemy squad, says element, grid, victor, charlie, 1-5-0-1-4-1, no mark, east, 50 meters, left, pull back to the bird, follow engagement, advisory for marks. Final, attack direction, north-south, reciprocal, you are danger, close, Julie, Mike. BLADE 1-1.',
+    gamePlan: { gp1: 'Type 2', gp2: 'Bomb on target' },
+    nine: { n1: 'N/A', n2: 'N/A', n3: 'N/A', n4: '380 MSL', n6: 'Grid VC 150 141', n7: 'No mark', n8: 'East 50 m' },
+    remarks: ['DANGER CLOSE, initials J.M.', 'north-south'] },
+  { name: 'background radio, lines 4-6 from your capture',
+    heard: 'NARCO, visor, game plan. 2 control, bomb on target, quest guns, visor, banana. Lines 1 through 3, NA, lines 4 through 6, from your capture, no mark. West, 100 meters, right pull of the overhead, following engagement, negative remarks.',
+    gamePlan: { gp1: 'Type 2', gp2: 'Bomb on target', gp3: 'Guns' },
+    nine: { n1: 'N/A', n3: 'N/A', n4: 'From your capture', n6: 'From your capture', n7: 'No mark', n8: 'West 100 m', n9: 'Right pull of the overhead, following engagement' },
+    remarks: ['None'] },
+  { name: 'gunfire, no factor',
+    heard: 'BLADE 1-1. NARCO. Game plan, type 2 control, bomb on target, quest 1 by mark at A2, instantaneous fusing. Advise ready for 9-line. 1-2-3 NA, elevation, 3-3-0 MSL, enemy squats as element, command, suppression, grid, victor charlie, 1-5-3, 1-4-2, no mark, no factor, left pull, lower, following.',
+    gamePlan: { gp1: 'Type 2', gp2: 'Bomb on target' },
+    nine: { n1: 'N/A', n2: 'N/A', n3: 'N/A', n4: '330 MSL', n6: 'Grid VC 153 142', n7: 'No mark', n8: 'No factor' } }
+,
+  { name: 'other voices on the net, fast, 1 through 3 without N/A',
+    heard: "BLADE 1-1, NARCO. Advisory game plan, type 2 control, bomb on target, quest 2 by mark, 82's, instantaneous fusing. Advisory for 9-line. 1 through 3, elevation, 376, MSL, 2 by enemy, buildings, grid, victor, charlie, 150, 141, alpha series, no mark, west, 400 meters, left pull to the overhead, following engagement. Advisory for marks. Request final attack direction east-west. Intent is to limit collateral to the Bravo series.",
+    gamePlan: { gp1: 'Type 2', gp2: 'Bomb on target' },
+    nine: { n1: 'N/A', n3: 'N/A', n4: '376 MSL', n6: 'Grid VC 150 141, alpha series', n7: 'No mark', n8: 'West 400 m', n9: 'Left pull to the overhead, following engagement' },
+    remarks: ['Request final attack direction east-west', 'Intent is to limit'] },
+  { name: 'game plan misheard, pilot reply inside, lines 4-6 from a target point',
+    heard: 'BLADE 1-1. NARCO. Advisory again, play. BLADE 1-1. Bomb on target. Pilot discretion to neutralize enemy vehicle. Advisory for 9-line. BLADE 1-1, ready. 1-3-N-A. Lines 4-6. Target point. Index. 1-1. Enemy vehicle. No mark. North. 800 meters. Remain overhead. Follow engagement. Negative remarks.',
+    gamePlan: { gp2: 'Bomb on target', gp6: 'Pilot discretion to neutralize enemy vehicle' },
+    nine: { n1: 'N/A', n2: 'N/A', n3: 'N/A', n7: 'No mark', n8: 'North 800 m', n9: 'Remain overhead, follow engagement' },
+    remarks: ['None'] }
+];
+for (const c of clips) {
+  const r = parse(c.heard, ctx);
+  assert.strictEqual(r.jtac, 'NARCO', `${c.name}: JTAC`);
+  for (const [k, v] of Object.entries(c.gamePlan)) assert.strictEqual(brief(r, 'gamePlan')[k], v, `${c.name}: ${k}`);
+  for (const [k, v] of Object.entries(c.nine)) assert.strictEqual(brief(r, 'casNineLine')[k], v, `${c.name}: ${k}`);
+  for (const part of c.remarks || []) assert.ok((brief(r, 'casNineLine').n10 || '').includes(part), `${c.name}: remarks has ${part}, got ${brief(r, 'casNineLine').n10}`);
+}
+assert.ok(/enemy squad/i.test(brief(parse(clips[0].heard, ctx), 'casNineLine').n5), 'the description is what sits between elevation and grid');
+assert.deepStrictEqual(parse(clips[0].heard, ctx).briefs.find((b) => b.type === 'casNineLine').unsure, ['n5'], 'a gap-filled row is marked unsure');
+assert.ok(/gun/i.test(brief(parse(clips[0].heard, ctx), 'gamePlan').gp3), 'what was requested lands in ordnance');
+
+// edge cases the clips have not shown yet
+const spoken = parse('Hawg 2-1, Voodoo, advise ready for 9-line. Line 1 IP Hammer. Elevation 1 2 5 0 feet. Two trucks. Grid one two three four five six. Laser code 1688. South 800 meters. Egress east to Hammer.', { me: 'HAWG 2-1', jtacs: [] });
+assert.strictEqual(spoken.jtac, 'VOODOO', 'an unknown JTAC is taken from after your callsign');
+assert.strictEqual(brief(spoken, 'casNineLine').n4, '1250 ft', 'spoken digits and feet');
+assert.strictEqual(brief(spoken, 'casNineLine').n6, 'Grid 123 456', 'a grid without letters');
+assert.strictEqual(brief(spoken, 'casNineLine').n7, 'Laser code 1688');
+assert.strictEqual(brief(spoken, 'casNineLine').n8, 'South 800 m');
+assert.ok(/east to hammer/i.test(brief(spoken, 'casNineLine').n9), 'egress keeps where to');
+const fixed = (heard) => brief(parse(`BLADE 1-1, NARCO, advise ready for 9-line. ${heard}`, ctx), 'casNineLine');
+assert.strictEqual(fixed('Elevation 380 MSL, correction, 420 MSL. Grid 123456.').n4, '420 MSL', 'correction replaces the value just said');
+assert.strictEqual(fixed('Elevation 380 MSL. Grid victor charlie 150 141. Correction, line 6, victor charlie 150 151.').n6, 'Grid VC 150 151', 'correction with a line number');
+assert.strictEqual(fixed('Grid 111 222, correction, grid 111 333.').n6, 'Grid 111 333', 'a repeated keyword after correction');
+assert.strictEqual(fixed('Elevation 380 MSL. Laser code 1688, disregard. No mark.').n7, 'No mark', 'disregard drops what was just said');
+assert.strictEqual(fixed('Elevation 380 MSL. Grid 123 456. I say again, grid 123 456.').n6, 'Grid 123 456', 'a repeat changes nothing');
+assert.deepStrictEqual(parse('', ctx).briefs, [], 'nothing heard gives nothing, never made-up values');
+assert.deepStrictEqual(parse("We'll be right back.", ctx).briefs, [], 'what Whisper makes up over silence fills nothing');
+assert.deepStrictEqual(parse('I need one time for the board. I have got one time, you copy.', ctx).briefs, [], 'chatter without a brief fills nothing');
+const five = brief(parse(clips[4].heard, ctx), 'casNineLine');
+assert.ok(/^target point/i.test(five.n4) && five.n4 === five.n6, `lines 4-6 take what follows them, got ${five.n4}`);
+assert.ok(!/blade|ready/i.test(Object.values(five).join(' ')), 'the pilot reply is not in the brief');
+assert.strictEqual(brief(parse(clips[0].heard, ctx), 'gamePlan').gp6, undefined, 'type 2 control leaves nothing behind for intent');
+// clip 16:58: other aircraft, "gameplay", "1 through 3, alpha 2", x-ray, "power" for four, push, "advise ready for marks"
+const voodoo = parse("One flight, voodoo 2 -6, advise ready for, gameplay. Type 3 control, bomb on target, commander's intent is to neutralize a mechanized force within an enemy controlled compound, advise ready for, 9 -line, one through 3, alpha 2, elevation, 3, 3 feet MSL, enemy mechanized force, grid, x -ray, foxtrot, 0, 0, power, 1, 2, 1, no mark, no factor, push, alpha 2, follow engagement, advise ready for, marks. Final attack heading, 1, 8, 0, plus or minus 4, 5.", { me: 'VOODOO 2-6', jtacs: [] });
+const vn = brief(voodoo, 'casNineLine'), vg = brief(voodoo, 'gamePlan');
+assert.deepStrictEqual([vg.gp1, vg.gp2], ['Type 3', 'Bomb on target']);
+assert.ok(/neutralize a mechanized force/i.test(vg.gp6), `intent, got ${vg.gp6}`);
+assert.deepStrictEqual([vn.n1, vn.n3, vn.n4, vn.n6, vn.n7, vn.n8], ['Alpha 2', 'Alpha 2', '33 MSL', 'Grid XF 004 121', 'No mark', 'No factor']);
+assert.ok(/enemy mechanized force/i.test(vn.n5), `description, got ${vn.n5}`);
+assert.ok(/^push, alpha 2/i.test(vn.n9), `push is the egress, got ${vn.n9}`);
+assert.strictEqual(vn.n10, 'Final attack heading 180 ± 45');
+
+// clip 17:01: four targets in one 9-line, game plan intent before the hail, Whisper repeating itself at the end
+const four = parse('Intent for the following game plan, 9 -line, is to eliminate four targets as a flight. Dissemination of targets will be per flight lead discretion and require readbacks from flight lead only. Advise ready for game plan? Blade 1 -1. Yes, ready. Type 3 control, bomb on target, lowest collateral ordnance. Expect four separate elevations and grids for lines 4 and 6. Advise ready for 9 -line? Blade 1 -1. One through 3, Alpha 2. First target, elevation, 1, 5 feet MSL. Enemy technical, grid, X -ray, Foxtrot, 006 -127. Second target, elevation, 1, 6 feet MSL. Enemy mounted MG on building 202, grid, X -ray, Foxtrot, 005 -126. Third target, enemy BRDM in the open, elevation, 1, 5 feet MSL, grid, X -ray, Foxtrot, 004 -127. Fourth and final target, elevation, 1, 2 feet MSL, MTLB, grid, X -ray, Foxtrot, 005 -127. No mark, no factor, remain Alpha 2, following engagement. Advise ready for marks? Go for Blade 1 -line. Final attack heading, 1 -8 -0, plus or minus 3 -0. Final attack heading, 1 -8 -0, plus or minus 3 -0. Final attack heading, 1 -8 -0, plus or minus 3 -0. I\'ll see you next time.', ctx);
+const t = four.briefs.filter((b) => b.type === 'casNineLine');
+assert.strictEqual(t.length, 4, 'one brief per target');
+assert.deepStrictEqual(t.map((b) => b.values.n4), ['15 MSL', '16 MSL', '15 MSL', '12 MSL']);
+assert.deepStrictEqual(t.map((b) => b.values.n6), ['Grid XF 006 127', 'Grid XF 005 126', 'Grid XF 004 127', 'Grid XF 005 127']);
+assert.ok(/technical/i.test(t[0].values.n5) && /building 202/i.test(t[1].values.n5) && /brdm/i.test(t[2].values.n5) && /mtlb/i.test(t[3].values.n5), 'each target keeps its own description');
+for (const b of t) {
+  assert.deepStrictEqual([b.values.n1, b.values.n7, b.values.n8, b.target, b.of], ['Alpha 2', 'No mark', 'No factor', b.target, 4], 'rows said once are shared');
+  assert.ok(/^remain alpha 2/i.test(b.values.n9), `remain is the egress, got ${b.values.n9}`);
+  assert.ok(/final attack heading 180 ± 30$/i.test(b.values.n10), `remarks said once, got ${b.values.n10}`);
+}
+const fg = brief(four, 'gamePlan');
+assert.deepStrictEqual([fg.gp1, fg.gp2, fg.gp3, fg.gp5], ['Type 3', 'Bomb on target', 'Lowest collateral ordnance', '4 targets']);
+assert.ok(/^eliminate 4 targets as a flight/i.test(fg.gp6) && !/advise|ready|blade|yes/i.test(fg.gp6), `intent, got ${fg.gp6}`);
+assert.strictEqual(fixed('Elevation 380 MSL. Grid 123 456. Final attack heading 180.').n4, '380 MSL', 'one "final" alone is not a second target');
+const asked = parse(clips[0].heard, ctx).briefs.find((b) => b.type === 'casNineLine').options;
+assert.deepStrictEqual(asked.n5, ['Enemy squad', 'Enemy squad, says element'], 'a guessed description offers the short and the long reading');
+assert.deepStrictEqual(brief(parse(clips[4].heard, ctx), 'casNineLine') && parse(clips[4].heard, ctx).briefs.find((b) => b.type === 'casNineLine').options.n4[0], 'N/A', 'a range filled from what followed can still be N/A');
+// real engine output: "9-9" for 9-line, bare "1-3 alpha 2", the JTAC repeating their callsign, Whisper looping at the end
+const real = parse("Advise ready for game plan? Blade 1 -1. NARCO. Type 3 control, bomb on target. Advise ready for 9 -9? Blade 1 -1. NARCO. 1 -3, Alpha 2. NARCO. First target, elevation, 1 -5 feet MSL, enemy technical, grid, X -ray, Foxtrot, 006, 127. Second target, elevation, 1 -6 feet MSL, truck, grid, X -ray, Foxtrot, 005, 126. No mark, no factor, remain Alpha 2, follow engagement, advisory for marks. Final attack heading, 1 -8 -0, plus or minus 3 -0. So, now you see, when you can see, what's going on at the top of the top of the top?", ctx);
+const rt = real.briefs.filter((b) => b.type === 'casNineLine');
+assert.deepStrictEqual(rt.map((b) => [b.values.n1, b.values.n3, b.values.n4]), [['Alpha 2', 'Alpha 2', '15 MSL'], ['Alpha 2', 'Alpha 2', '16 MSL']], 'bare 1-3 with what follows');
+assert.ok(rt.every((b) => b.values.n10 === 'Final attack heading 180 ± 30'), `a loop is dropped, got ${rt[0].values.n10}`);
+assert.ok(!/narco/i.test(JSON.stringify(real.briefs.map((b) => b.values))), 'the JTAC callsign is not a value');
+assert.deepStrictEqual(parse('BLADE 1-1, NARCO. Game plan, type 2, no mark, no mark, no mark, no mark.', ctx).briefs.some((b) => /mark/i.test(JSON.stringify(b.values))), false, 'looping words are dropped');
+assert.strictEqual(brief(parse('Visor, again plan, type 2, bomb on target. Advise ready for 9-line. Lines 1 through 3, n/a, no mark.', ctx), 'casNineLine').n7, 'No mark', '"again plan" is the game plan');
+assert.strictEqual(fixed('Elevation 380 MSL. Grid 123 456, target point index 1-1.').n1, undefined, 'a 1-1 is not lines 1-3');
+assert.ok(/^right pole, overhead/i.test(fixed('Elevation 380 MSL. Grid 123 456. No mark, west, 100 meters, right pole, overhead, follow engagement.').n9), 'right pole is right pull');
+console.log('parse passed');

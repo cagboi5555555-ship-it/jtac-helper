@@ -16,7 +16,7 @@ function runPhase(phase) {
   return new Promise((resolve, reject) => {
     const child = spawn(electron, ['--in-process-gpu', '--disable-gpu', '--disable-gpu-compositing', '.'], {
       cwd: root, windowsHide: true,
-      env: { ...process.env, JTAC_E2E: '1', JTAC_E2E_PHASE: phase, JTAC_DATA_DIR: data,
+      env: { ...process.env, JTAC_E2E: '1', JTAC_E2E_PHASE: phase, JTAC_DATA_DIR: data, JTAC_SPEECH_CMD: `${process.execPath}|${require('path').join(__dirname, 'mock-speech.js')}`,
         JTAC_E2E_PROFILE: profile, JTAC_E2E_ARTIFACTS: artifacts }
     });
     let output = '';

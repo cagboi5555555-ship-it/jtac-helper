@@ -6,3 +6,6 @@ build-out/
 *.lnk
 test-artifacts/
 engine/
+speech/.venv/
+speech/build/
+speech/dist/

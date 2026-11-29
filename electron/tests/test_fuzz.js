@@ -37,8 +37,17 @@ for (let i = 0; i < 5000; i += 1) {
   const c = new Config('.');
   c.data = junk();
   c.validate();
-  assert.deepStrictEqual(Object.keys(c.data).sort(), ['callsigns', 'kneeboard', 'pilot', 'role', 'smart', 'startWithWindows', 'version', 'workspace']
+  assert.deepStrictEqual(Object.keys(c.data).sort(), ['callsigns', 'checkUpdates', 'kneeboard', 'pilot', 'role', 'setupDone', 'smart', 'startWithWindows', 'version', 'workspace']
     .filter((k) => k !== 'version' || 'version' in c.data).sort());
   assert.strictEqual(typeof c.data.smart.enabled, 'boolean');
+}
+// Parser: any heard text, however broken, never throws and never invents a brief without a marker.
+const { parse } = require('../parse');
+const words = ['advise', 'ready', 'for', '9-line', 'game', 'plan', 'grid', 'victor', 'elevation', 'correction', 'disregard', 'line', '4', 'through', 'n/a', 'remarks', 'danger', 'close', ',', '.', 'mike', '1', '5', 'msl', 'pull', 'left', 'blade', '1-1', '', 'x'.repeat(300)];
+for (let i = 0; i < 5000; i += 1) {
+  const heard = Array.from({ length: Math.floor(rand() * 60) }, () => pick(words)).join(' ');
+  const r = parse(heard, { me: 'BLADE 1-1', jtacs: ['NARCO'] });
+  assert.ok(Array.isArray(r.briefs) && typeof r.jtac === 'string');
+  if (!/advis|game|plan|remarks/.test(heard)) assert.strictEqual(r.briefs.length, 0, 'no marker, no brief');
 }
 console.log('fuzz passed');

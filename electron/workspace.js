@@ -101,7 +101,7 @@ function addCard(store, type, copyFrom = null) {
   const id = uniqueId(store.missions.flatMap((entry) => entry.cards), type);
   let n = 1;
   while (m.cards.some((c) => c.name === `${TITLES[type] || type} ${n}`)) n += 1;
-  const { blank, ...context } = cleanContext(copyFrom?.context);
+  const { blank, set, target, ...context } = cleanContext(copyFrom?.context);
   const next = { id, type, name: `${TITLES[type] || type} ${n}`,
     writes: copyFrom ? copyWrites([...latestOf(copyFrom.writes).values()]) : [], context };
   m.cards.push(next);
@@ -144,6 +144,8 @@ function cleanContext(context) {
   }
   if (typeof context?.cas === 'boolean') out.cas = context.cas;
   if (context?.blank === true) out.blank = true;
+  if (typeof context?.set === 'string') out.set = context.set.slice(0, 40);
+  if (Number.isInteger(context?.target) && context.target > 0 && context.target < 100) out.target = context.target;
   return out;
 }
 

@@ -2,15 +2,15 @@
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'"><title>JTAC Helper pill</title><link rel="stylesheet" href="shared.css"><script src="common.js" defer></script><script src="pill.js" defer></script>
 <style>
 html,body{background:transparent}
-.pill{height:44px;display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;background:var(--surface);border:1px solid var(--line);border-radius:22px;font-size:13px;user-select:none}
+.pill{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:22px;font-size:13px;user-select:none;overflow:hidden;transition:border-radius .25s ease}.pill.asking{border-radius:18px}.bar{height:42px;display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;flex:none}.ask{padding:0 10px 10px;display:flex;flex-direction:column;gap:6px;animation:grow .25s ease}@keyframes grow{from{opacity:0;transform:translateY(-6px)}}.ask-head{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--quiet);padding:0 4px}.ask-head b{color:var(--muted);font-weight:650}.ask-options{display:grid;grid-template-columns:1fr 1fr;gap:6px}.ask-options button{display:flex;align-items:center;gap:7px;min-width:0;height:34px;padding:0 10px;border-radius:10px;background:var(--raised);text-align:left}.ask-options button:hover{background:var(--accent-bg)}.ask-options span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}kbd{font:11px Jet;color:var(--quiet);border:1px solid var(--line);border-radius:5px;padding:0 5px;flex:none}#skip{font-size:11px;color:var(--quiet);padding:0 4px}
 .pill i{width:10px;height:10px;border-radius:50%;background:var(--quiet);flex:none}
 .pill.recording i{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 #state{font:12px Jet;color:var(--muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pill.recording #state{color:var(--text)}
+.pill.recording #state{color:var(--text)}.pill:not(.recording) #state{font-family:inherit}
 #jtac{font-weight:650;padding:4px 10px;border-radius:14px}
 #jtac:empty{display:none}
 #record{padding:5px 14px;border-radius:16px;background:var(--accent-bg);color:var(--accent);font-weight:650;font-size:12px}
 .pill.recording #record{background:var(--accent);color:var(--bg)}
 </style></head>
-<body><div class="pill" id="pill"><i></i><span id="state">Ready</span><button id="jtac" type="button" title="Switch JTAC"></button><button id="record" type="button">Record</button></div></body></html>
+<body><div class="pill" id="pill"><div class="bar"><i></i><span id="state">Ready</span><button id="jtac" type="button" title="Switch JTAC"></button><button id="record" type="button">Record</button></div><div class="ask" id="ask" hidden><div class="ask-head"><b id="ask-row"></b><span><span id="ask-left"></span> · <button id="skip" type="button">Skip</button></span></div><div class="ask-options"><button id="opt0" type="button"><kbd></kbd><span></span></button><button id="opt1" type="button"><kbd></kbd><span></span></button></div></div></div></body></html>

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, ipcMain, screen, clipboard } = require('electron');
+const { app, ipcMain, screen, clipboard, shell, dialog, globalShortcut } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -25,7 +25,9 @@ let boardRendererReady = false;
 let pillWin = null;
 let update = null;
 let pillReady = false;
-const listening = { recording: false, startedAt: 0, label: '', jtac: '', heard: '', unsure: {} };
+const speechLib = require('./speech');
+let speech = null;
+const listening = { working: false, recording: false, startedAt: 0, label: '', jtac: '', heard: '', unsure: {}, questions: [], note: '' };
 let displays = null;
 let saveTimer = null;
 let boardError = '';
@@ -35,6 +37,10 @@ let restoreWarning = '';
 let configError = '';
 
 let board = workspace.fresh();
+const PLAN_BRIEFS = ['casNineLine', 'ccaFiveLine'];
+const planRows = () => rowsFor('gamePlan');
+const validKey = (type, key) => rowsFor(type).some((r) => r.key === key) ||
+  (PLAN_BRIEFS.includes(type) && planRows().some((r) => r.key === key));
 
 function activeCard() {
   return workspace.card(board);
@@ -146,7 +152,7 @@ function loadBriefs() {
 function loadBoards() {
   try {
     const saved = JSON.parse(fs.readFileSync(paths().board, 'utf8').replace(/^﻿/, ''));
-    board = workspace.restore(saved, (type, key) => rowsFor(type).some((r) => r.key === key));
+    board = workspace.restore(saved, validKey);
     if (!board) throw new Error('unrecognised workspace format');
   } catch (err) {
     board = workspace.fresh();
@@ -183,43 +189,154 @@ function listenView() {
   const card = activeCard();
   return { recording: listening.recording, startedAt: listening.startedAt, label: listening.label,
     jtac: listening.jtac, jtacs: cfg.data.pilot.jtacs, me: cfg.data.callsigns.aircraft, labels: listenLib.LABELS,
-    heard: listening.heard, unsure: listening.unsure[card.id] || [] };
+    heard: listening.heard, unsure: listening.unsure[card.id] || [], note: listening.note, working: listening.working, ask: askView() };
+}
+
+function askView() {
+  const q = listening.questions[0], card = q && cardById(q.id);
+  const row = card && rowsFor(card.type).find((r) => r.key === q.key);
+  if (!row) return null;
+  return { row: `${row.number} · ${row.label}`, target: card.context?.target || 0, options: q.options, left: listening.questions.length,
+    keys: [cfg.data.pilot.keys.pick1, cfg.data.pilot.keys.pick2] };
+}
+
+// keys work while the game is in front; the pick keys only while the pill is asking, so they are not taken from the game
+function registerKeys() {
+  globalShortcut.unregisterAll();
+  if (!pilotOn()) return;
+  const keys = cfg.data.pilot.keys;
+  const bind = (key, fn) => { if (key) try { globalShortcut.register(key, fn); } catch { /* taken by another app */ } };
+  bind(keys.record, () => HOST.listen('toggle'));
+  if (listening.questions.length) { bind(keys.pick1, () => HOST.listen('pick', 0)); bind(keys.pick2, () => HOST.listen('pick', 1)); }
 }
 
 function pushListen() {
   const view = listenView();
   toBoard('setListen', view);
+  registerKeys();
+  if (pillWin && !pillWin.isDestroyed()) pillWin.setBounds(windows.pillBounds(displays.main, cfg.data.pilot.pillAt, !!view?.ask));
   if (pillReady && pillWin && !pillWin.isDestroyed()) pillWin.webContents.send('jtac', { fn: 'setListen', args: [view] });
 }
 
+// what the JTACs and the brief words sound like, so Whisper spells them the way the parser reads them
+function speechPrompt() {
+  return [cfg.data.callsigns.aircraft, ...cfg.data.pilot.jtacs].filter(Boolean).join('. ') +
+    '. Game plan, type 1, type 2, type 3 control, bomb on target, bomb on coordinate. 9-line, line 1 through 3, IP, offset, elevation, feet MSL, grid, mark, laser, code 1688, friendlies, egress, remarks, restrictions, overhead, following engagement, advise ready for, readback, correction, disregard, niner, cleared hot.';
+}
+
+function speechConfig() {
+  if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, engine: cfg.data.pilot.engine, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
+}
+
+function onSpeech(msg) {
+  if (msg.event === 'ready') { speechConfig(); speech?.send({ cmd: 'warm' }); hostLog(`speech ready: ${msg.device}`); return; }
+  if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || ''); return; }
+  if (msg.event === 'file' || (msg.event === 'error' && msg.reason === 'file')) {
+    toBoard('setRecordings', listRecordings(), recordingsDir());
+    toBoard('setStatus', msg.event === 'file' ? `${path.basename(msg.path || '')} is ready to review.` : `Could not read ${path.basename(msg.path || '')}. Is it a WAV file?`);
+    return;
+  }
+  if (msg.event === 'model') { if (listening.working) listening.note = msg.state === 'loading' ? 'Loading the speech model…' : 'Working it out…'; }
+  else if (msg.event === 'error') {
+    hostLog(`speech error: ${msg.reason} ${msg.detail || ''}`);
+    if (msg.reason === 'model' && !listening.working) return;
+    listening.working = false;
+    listening.note = msg.reason === 'no_audio' ? 'No sound device to listen to' : 'Could not turn that into text';
+  } else if (msg.event === 'exit') {
+    speech = null;
+    if (listening.working || listening.recording) Object.assign(listening, { working: false, recording: false, note: 'The speech engine stopped' });
+  } else return;
+  pushListen();
+}
+
+function ensureSpeech() {
+  if (!speech && pilotOn()) speech = speechLib.start(APP_ROOT, onSpeech);
+  return speech;
+}
+
+function heardDone(heard) {
+  const result = listenLib.parse(heard, { me: cfg.data.callsigns.aircraft, jtacs: cfg.data.pilot.jtacs });
+  const made = listenLib.fill(workspace, board, result, listening.jtac, hhmm());
+  for (const m of made) listening.unsure[m.id] = m.unsure;
+  listening.questions = made.flatMap((m) => Object.entries(m.options).map(([key, options]) => ({ id: m.id, key, options })));
+  listening.note = made.length ? `Filled ${made.length} card${made.length > 1 ? 's' : ''}` : heard ? 'Nothing I could place' : 'Heard nothing';
+  listening.heard = heard;
+  listening.label = '';
+  if (made.length) workspace.mission(board).activeCardId = made[made.length - 1].id;
+  showActiveCard();
+  toBoard('setStatus', made.length ? `Filled ${made.length} card${made.length > 1 ? 's' : ''}. Check the yellow rows.` : heard ? 'Nothing I could place. See What I heard.' : 'Heard nothing. Is the game sound on this PC?');
+  pushListen();
+}
+
 function applyRole() {
+  if (pilotOn()) { ensureSpeech(); speechConfig(); } else if (speech) { speech.stop(); speech = null; }
   if (!listening.jtac || !cfg.data.pilot.jtacs.includes(listening.jtac)) listening.jtac = cfg.data.pilot.jtacs[0] || '';
-  if (pilotOn() && !pillWin) {
-    pillWin = windows.createPill(APP_ROOT, displays.main);
+  const wantPill = pilotOn() && cfg.data.pilot.pill;
+  if (wantPill && pillWin) pillWin.setBounds(windows.pillBounds(displays.main, cfg.data.pilot.pillAt));
+  if (wantPill && !pillWin) {
+    pillWin = windows.createPill(APP_ROOT, displays.main, cfg.data.pilot.pillAt);
     pillWin.webContents.on('did-start-loading', () => { pillReady = false; });
     pillWin.on('closed', () => { pillWin = null; pillReady = false; });
     if (!headless) pillWin.once('ready-to-show', () => pillWin.showInactive());
-  } else if (!pilotOn() && pillWin) {
+  } else if (!wantPill && pillWin) {
     pillWin.destroy();
   }
 }
 
 function pushUpdate() { toBoard('setUpdate', update); }
 
-function checkForUpdate() {
-  if (!app.isPackaged || headless) return;
+let updater = null;
+function checkForUpdate(manual) {
+  if (!app.isPackaged || headless) {
+    if (manual) toBoard('setStatus', 'Updates only work in the installed app.');
+    return;
+  }
+  if (updater) { updater.manual = manual; updater.checkForUpdates().catch(() => {}); return; }
   const { autoUpdater } = require('electron-updater');
+  updater = autoUpdater;
+  autoUpdater.manual = manual;
   autoUpdater.autoDownload = false;
+  autoUpdater.on('update-not-available', () => { if (autoUpdater.manual) toBoard('setStatus', `You have the latest version (${app.getVersion()}).`); });
   autoUpdater.on('update-available', (info) => { update = { version: info.version, state: 'available' }; pushUpdate(); });
   autoUpdater.on('download-progress', (p) => { update = { ...update, state: 'downloading', percent: Math.round(p.percent) }; pushUpdate(); });
   autoUpdater.on('update-downloaded', () => autoUpdater.quitAndInstall(true, true));
   autoUpdater.on('error', (err) => {
     hostLog(`update failed: ${err.message}`);
+    if (autoUpdater.manual && update?.state !== 'downloading') toBoard('setStatus', 'Could not reach GitHub to check for updates.');
     if (update?.state !== 'downloading') return;
     update = null; pushUpdate();
     toBoard('setStatus', 'The update could not be downloaded. Try again next time the app starts.');
   });
   autoUpdater.checkForUpdates().catch(() => {});
+}
+
+const recordingsDir = () => cfg.data.pilot.recordingsDir || path.join(dataDir(), 'recordings');
+const recordingPath = (name, ext = '') => {
+  if (typeof name !== 'string' || !/^[\w .-]{1,120}\.wav$/i.test(name) || path.basename(name) !== name) return null;
+  return path.join(recordingsDir(), ext ? name.replace(/\.wav$/i, ext) : name);
+};
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (_) { return null; } };
+
+function listRecordings() {
+  let names = [];
+  try { fs.mkdirSync(recordingsDir(), { recursive: true }); names = fs.readdirSync(recordingsDir()); } catch (_) {}
+  return names.filter((n) => recordingPath(n) && !/\.16k\.wav$/i.test(n)).map((name) => {
+    const heard = readJson(recordingPath(name, '.heard.json'));
+    let at = 0;
+    try { at = fs.statSync(recordingPath(name)).mtimeMs; } catch (_) {}
+    return { name, at, seconds: heard?.seconds || 0, heard: !!heard?.heard, reviewed: fs.existsSync(recordingPath(name, '.review.json')) };
+  }).sort((a, b) => b.at - a.at).slice(0, 200);
+}
+
+function reviewRows(result) {
+  const rows = [];
+  for (const brief of result.briefs) {
+    for (const row of rowsFor(brief.type)) {
+      const value = brief.values[row.key];
+      if (value) rows.push({ card: BRIEFS[brief.type].short, key: row.key, row: `${row.number} ${row.label}`, value, unsure: brief.unsure.includes(row.key) });
+    }
+  }
+  return rows;
 }
 
 function pushSaveError() { toBoard('setSaveError', boardError || configError || ''); }
@@ -295,6 +412,17 @@ function pushCards() {
     filled: filledLines(card).length,
     total: rowsFor(card.type).length
   })), activeCard().id);
+  pushTargets();
+}
+
+// the other targets of the active card's 9-line, for the side-by-side view
+function pushTargets() {
+  const set = activeCard().context?.set;
+  const cards = set ? workspace.mission(board).cards.filter((c) => c.context?.set === set) : [];
+  toBoard('setTargets', cards.length < 2 ? null : cards.sort((a, b) => a.context.target - b.context.target).map((c) => ({
+    id: c.id, target: c.context.target,
+    values: Object.fromEntries([...boardlib.latestOf(c.writes).values()].map((w) => [w.key, w.value]))
+  })));
 }
 
 function pushKneeboardState() {
@@ -305,12 +433,13 @@ function pushKneeboardState() {
   toBoard('setCardContext', cardContext());
   toBoard('setViewPreferences', cfg.data.kneeboard.presentation);
   for (const w of boardlib.latestOf(activeCard().writes).values()) {
-    if (rowsFor(activeBrief()).some((r) => r.key === w.key)) toBoard('setLine', w.key, w.value, w.at);
+    if (validKey(activeBrief(), w.key)) toBoard('setLine', w.key, w.value, w.at);
   }
   pushHistoryState();
   pushSaveError();
   pushListen();
   pushUpdate();
+  if (!cfg.data.setupDone) toBoard('setSetup', { role: cfg.data.role, textScale: cfg.data.kneeboard.presentation.textScale });
   if (restoreWarning && boardRendererReady) {
     toBoard('setStatus', restoreWarning);
     restoreWarning = '';
@@ -390,6 +519,8 @@ const HOST = {
     const hail = hailFor(brief, context);
     if (hail) lines.push(hail);
     lines.push('');
+    const plan = PLAN_BRIEFS.includes(card.type) ? planRows().filter((r) => workspace.valueOf(card, r.key)) : [];
+    if (plan.length) lines.push(`Game plan: ${plan.map((r) => workspace.valueOf(card, r.key)).join(' · ')}`, '');
     for (const row of rowsFor(card.type)) {
       lines.push(`${row.number}  ${row.label}: ${workspace.valueOf(card, row.key) || '—'}`);
     }
@@ -475,7 +606,7 @@ const HOST = {
 
   editLine(key, value, cardId) {
     const card = cardById(cardId);
-    if (!card || !rowsFor(card.type).some((r) => r.key === key)) return { ok: false, reason: 'invalid_field' };
+    if (!card || !validKey(card.type, key)) return { ok: false, reason: 'invalid_field' };
     const at = smartOn() ? hhmm() : undefined;
     const result = workspace.edit(card, key, value, at);
     if (!result.ok) return result;
@@ -504,22 +635,95 @@ const HOST = {
       const list = cfg.data.pilot.jtacs;
       listening.jtac = list.includes(value) ? value : list[(list.indexOf(listening.jtac) + 1) % list.length] || '';
     } else if (action === 'toggle' && !listening.recording) {
-      Object.assign(listening, { recording: true, startedAt: Date.now() });
+      if (!ensureSpeech()) {
+        listening.note = 'Speech engine not installed';
+        pushListen();
+        return { ok: false, reason: 'no_engine' };
+      }
+      Object.assign(listening, { recording: true, startedAt: Date.now(), questions: [], note: '' });
+      speech.send({ cmd: 'start' });
     } else if (action === 'toggle') {
-      listening.recording = false;
-      const made = listenLib.fill(workspace, board, listenLib.SAMPLE, listening.jtac, hhmm());
-      for (const m of made) listening.unsure[m.id] = m.unsure;
-      listening.heard = listenLib.SAMPLE.heard;
-      listening.label = '';
-      if (made.length) workspace.mission(board).activeCardId = made[made.length - 1].id;
-      showActiveCard();
-      toBoard('setStatus', `Filled ${made.length} cards. Check the yellow rows.`);
+      Object.assign(listening, { recording: false, working: true, note: 'Working it out…' });
+      const d = new Date(), two = (n) => String(n).padStart(2, '0');
+      const save = cfg.data.pilot.keepClips ? path.join(recordingsDir(), `clip-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.wav`) : '';
+      speech?.send({ cmd: 'stop', save });
+    } else if (action === 'pick' && [0, 1, -1].includes(value) && listening.questions.length) {
+      const q = listening.questions.shift(), card = cardById(q.id);
+      if (card && value >= 0) {
+        workspace.edit(card, q.key, q.options[value], smartOn() ? hhmm() : undefined);
+        listening.unsure[card.id] = (listening.unsure[card.id] || []).filter((k) => k !== q.key);
+        showActiveCard();
+      }
     } else return { ok: false, reason: 'invalid' };
     pushListen();
     return { ok: true };
   },
 
+  recordings() {
+    toBoard('setRecordings', listRecordings(), recordingsDir());
+    return { ok: true };
+  },
+
+  openRecording(name) {
+    const file = recordingPath(name);
+    if (!file || !fs.existsSync(file)) return { ok: false, reason: 'missing' };
+    const heard = readJson(recordingPath(name, '.heard.json')) || {};
+    const saved = readJson(recordingPath(name, '.review.json'));
+    const rows = Array.isArray(saved?.rows) ? saved.rows
+      : heard.heard ? reviewRows(listenLib.parse(heard.heard, { me: cfg.data.callsigns.aircraft, jtacs: cfg.data.pilot.jtacs })) : [];
+    let audio = '';
+    try { if (fs.statSync(file).size < 40e6) audio = `data:audio/wav;base64,${fs.readFileSync(file).toString('base64')}`; } catch (_) {}
+    toBoard('setReview', { name, audio, heard: heard.heard || '', words: Array.isArray(heard.words) ? heard.words : [], rows, notes: saved?.notes || '' });
+    return { ok: true };
+  },
+
+  saveReview(name, rows, notes) {
+    const file = recordingPath(name, '.review.json');
+    if (!file || !Array.isArray(rows)) return { ok: false, reason: 'invalid' };
+    const clean = rows.slice(0, 80).filter((r) => r && typeof r === 'object').map((r) => ({
+      card: String(r.card || '').slice(0, 40), key: String(r.key || '').slice(0, 20), row: String(r.row || '').slice(0, 80),
+      value: String(r.value || '').slice(0, 2000), right: r.right === true ? true : r.right === false ? false : null }));
+    const err = writeJson(file, { rows: clean, notes: String(notes || '').slice(0, 4000), savedAt: new Date().toISOString() });
+    toBoard('setStatus', err ? 'The review could not be saved. Check the folder.' : 'Review saved.');
+    HOST.recordings();
+    return { ok: !err };
+  },
+
+  // someone else's clip: copied into the recordings folder and turned into text, ready to review
+  async addRecording() {
+    const pick = await dialog.showOpenDialog(boardWin, { title: 'Add a recording', filters: [{ name: 'WAV audio', extensions: ['wav'] }], properties: ['openFile', 'multiSelections'] });
+    if (pick.canceled || !ensureSpeech()) return { ok: false };
+    fs.mkdirSync(recordingsDir(), { recursive: true });
+    for (const from of pick.filePaths.slice(0, 20)) {
+      const name = `${path.basename(from, path.extname(from)).replace(/[^\w .-]/g, '_').slice(0, 100) || 'clip'}.wav`;
+      const to = path.join(recordingsDir(), name);
+      if (path.resolve(from).toLowerCase() !== path.resolve(to).toLowerCase()) fs.copyFileSync(from, to);
+      speech.send({ cmd: 'file', path: to });
+    }
+    toBoard('setRecordings', listRecordings(), recordingsDir());
+    toBoard('setStatus', 'Turning the recording into text…');
+    return { ok: true };
+  },
+
+  async chooseRecordings() {
+    const pick = await dialog.showOpenDialog(boardWin, { title: 'Recordings folder', properties: ['openDirectory', 'createDirectory'], defaultPath: recordingsDir() });
+    if (pick.canceled || !pick.filePaths[0]) return { ok: false };
+    cfg.patch({ pilot: { recordingsDir: pick.filePaths[0] } });
+    toBoard('setRecordingsDir', recordingsDir());
+    return { ok: true };
+  },
+
+  openRecordings() {
+    fs.mkdirSync(recordingsDir(), { recursive: true });
+    shell.openPath(recordingsDir());
+  },
+
+  openData() {
+    shell.openPath(dataDir());
+  },
+
   update(answer) {
+    if (answer === 'check') { checkForUpdate(true); return { ok: true }; }
     if (answer === 'later') update = null;
     else if (answer === 'now' && update?.state === 'available') {
       update = { ...update, state: 'downloading', percent: 0 };
@@ -552,7 +756,12 @@ const HOST = {
     if (view.callsigns && typeof view.callsigns === 'object') incoming.callsigns = view.callsigns;
     if (typeof view.startWithWindows === 'boolean') incoming.startWithWindows = view.startWithWindows;
     if (['jtac', 'pilot'].includes(view.role)) incoming.role = view.role;
-    if (Array.isArray(view.jtacs)) incoming.pilot = { jtacs: view.jtacs };
+    if (typeof view.checkUpdates === 'boolean') incoming.checkUpdates = view.checkUpdates;
+    if (view.setupDone === true) incoming.setupDone = true;
+    if (view.pilot && typeof view.pilot === 'object' && !Array.isArray(view.pilot)) {
+      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'engine', 'keepClips', 'recordingsDir', 'keys']
+        .filter((k) => Object.hasOwn(view.pilot, k)).map((k) => [k, view.pilot[k]]));
+    }
     if (view.smart && typeof view.smart === 'object') {
       const { enabled, airframeInCallsign, ordnance, capabilities } = view.smart;
       incoming.smart = { enabled: enabled === true, airframeInCallsign: airframeInCallsign !== false, ordnance, capabilities };
@@ -593,7 +802,7 @@ function start() {
   applyRole();
 
   boardWin.once('ready-to-show', () => setTimeout(showBoard, 1500));
-  checkForUpdate();
+  if (cfg.data.checkUpdates) checkForUpdate(false);
   boardWin.on('move', persistBounds);
   boardWin.on('resize', persistBounds);
   boardWin.on('close', flushBounds);
@@ -603,6 +812,7 @@ function start() {
     screen.on(event, () => {
       displays = windows.pickDisplays();
       windows.ensureVisible(boardWin);
+      if (pillWin && !pillWin.isDestroyed()) pillWin.setBounds(windows.pillBounds(displays.main, cfg.data.pilot.pillAt));
     });
   }
 }
@@ -621,7 +831,7 @@ ipcMain.on('page-ready', (event, page) => {
   boardRendererReady = true;
   if (page === 'settings') {
     const { roster, ...smart } = cfg.data.smart;
-    toBoard('loadConfig', { callsigns: cfg.data.callsigns, startWithWindows: cfg.data.startWithWindows, smart, role: cfg.data.role, jtacs: cfg.data.pilot.jtacs });
+    toBoard('loadConfig', { callsigns: cfg.data.callsigns, startWithWindows: cfg.data.startWithWindows, smart, role: cfg.data.role, pilot: cfg.data.pilot, recordingsDir: recordingsDir(), checkUpdates: cfg.data.checkUpdates, textScale: cfg.data.kneeboard.presentation.textScale });
     toBoard('setVersion', 'v' + app.getVersion());
     pushSaveError();
     return;
@@ -647,10 +857,12 @@ function handleHost(event, call) {
 ipcMain.on('host', handleHost);
 
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('before-quit', () => {
   if (cfg) hostLog('app closing');
   flushBounds();
   if (cfg) saveBoards();
+  if (speech) speech.stop();
 });
 
 if (!app.requestSingleInstanceLock()) {

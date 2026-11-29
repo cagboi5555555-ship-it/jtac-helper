@@ -47,7 +47,14 @@ contextBridge.exposeInMainWorld('host', {
   saveConfig: (cfg) => out('saveConfig', cfg),
   closeSettings: () => out('closeSettings'),
   listen: (action, value) => out('listen', action, value),
-  update: (answer) => out('update', answer)
+  update: (answer) => out('update', answer),
+  openData: () => out('openData'),
+  recordings: () => out('recordings'),
+  openRecording: (name) => out('openRecording', name),
+  saveReview: (name, rows, notes) => out('saveReview', name, rows, notes),
+  chooseRecordings: () => out('chooseRecordings'),
+  openRecordings: () => out('openRecordings'),
+  addRecording: () => out('addRecording')
 });
 
 contextBridge.exposeInMainWorld('__JTACBridge', {
