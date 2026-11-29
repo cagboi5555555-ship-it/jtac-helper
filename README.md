@@ -6,7 +6,7 @@ no internet, no telemetry.
 
 ## Install
 
-1. Download **`JTAC Helper Setup <version>.exe`** from the
+1. Download the **`.exe`** under *Assets* on the
    [latest release](https://github.com/cagboi5555555-ship-it/jtac-helper/releases/latest).
 2. Run it. Windows may say *"Windows protected your PC"* because the app is not code-signed:
    click **More info → Run anyway**.
