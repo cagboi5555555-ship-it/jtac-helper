@@ -137,4 +137,16 @@ const fr2 = brief(parse('Okay, analyzer for game pump. Outlaw 4 -2, NARCO, analy
 assert.ok(/^index point, hold time, mic, air$/i.test(fr2.n4), `lines 4 to 6, got ${fr2.n4}`);
 assert.strictEqual(fr2.n8, 'No factor');
 assert.ok(!/line 1|index/i.test(fr2.n1 || ''), `lines 1-3 keep their own value, got ${fr2.n1}`);
+// the usual ways a 9-line is read out (found missing in the audit)
+const hawg = { me: 'HAWG 1-1', jtacs: ['VIPER'] };
+const num = brief(parse('Hawg 1-1, Viper, advise ready for 9-line. Line 1, IP Hammer. Line 2, 270, offset left. Line 3, 6.5 nautical miles. Line 4, 450 feet. Line 5, two trucks in the open. Line 6, grid NB 123 456. Line 7, laser 1688. Line 8, south 800. Line 9, egress north to Hammer. Remarks, final attack heading 360.', hawg), 'casNineLine');
+assert.deepStrictEqual([num.n1, num.n2, num.n3, num.n4, num.n5, num.n6, num.n7, num.n8, num.n9], ['IP hammer', '270, offset left', '6.5 nautical miles', '450 ft', '2 trucks in the open', 'Grid NB 123 456', 'Laser 1688', 'South 800 m', 'Egress north to hammer'], 'line 1 ... line 9');
+const bare = brief(parse('Hawg 1-1, Viper, 9-line. One, Hammer. Two, 270 offset left. Three, 6 point 5. Four, 450. Five, two trucks. Six, NB 123 456. Seven, laser 1688. Eight, south 800 meters. Nine, egress north.', hawg), 'casNineLine');
+assert.deepStrictEqual([bare.n1, bare.n4, bare.n5, bare.n6, bare.n8, bare.n9], ['Hammer', '450', '2 trucks', 'Grid NB 123 456', 'South 800 m', 'Egress north'], 'one ... nine');
+const plain = brief(parse('Hawg 1-1, Viper, advise ready for 9-line. IP Hammer, heading 270, offset left, distance 6.5. Elevation 450 feet, two trucks, grid NB 123 456, laser 1688, friendlies south 800 meters, egress north back to Hammer.', hawg), 'casNineLine');
+assert.deepStrictEqual([plain.n1, plain.n2, plain.n3, plain.n4, plain.n5, plain.n6], ['IP Hammer', '270, offset left', '6.5 nm', '450 ft', '2 trucks', 'Grid NB 123 456'], 'IP, heading, distance without line numbers');
+assert.strictEqual(fixed('Elevation 380 MSL, 2 trucks. Laser 1688.').n5, '2 trucks', 'the description is not doubled when no grid follows');
+assert.strictEqual(fixed('Elevation 380 MSL, truck, grid 123 456. No mark. Final attack heading 180.').n2, undefined, 'an attack heading is not line 2');
+assert.strictEqual(bare.n3, '6.5', '6 point 5 is 6.5');
+assert.strictEqual(num.n10, 'Final attack heading 360', 'the word remarks is not part of the remarks');
 console.log('parse passed');

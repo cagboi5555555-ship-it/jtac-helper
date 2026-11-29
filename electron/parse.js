@@ -8,7 +8,7 @@ const LETTERS = { alpha: 'A', alfa: 'A', bravo: 'B', charlie: 'C', delta: 'D', e
   hotel: 'H', india: 'I', juliet: 'J', juliett: 'J', julie: 'J', kilo: 'K', lima: 'L', mike: 'M', november: 'N',
   oscar: 'O', papa: 'P', quebec: 'Q', romeo: 'R', sierra: 'S', tango: 'T', uniform: 'U', victor: 'V',
   whiskey: 'W', xray: 'X', yankee: 'Y', zulu: 'Z' };
-const LETTER = `(?:${Object.keys(LETTERS).join('|')}|[a-z])`;
+const LETTER = `(?:${Object.keys(LETTERS).join('|')}|(?!(?:of|at|is|in|on|to|by)\\b)[a-z]{1,2})`;
 const DIR = '(?:north|south|east|west)';
 
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -24,6 +24,7 @@ function normalise(text) {
     .replace(/n\/a|\bn\.a\.?|\bn\s*-\s*a\b|\bna\b/g, 'n/a')
     .replace(/\b(?:again|game|gun)[\s,.-]*(?:pla[yn]|pump)\b/g, 'game plan')
     .replace(/\banaly[sz]er\b/g, 'advise ready')
+    .replace(/(\d)\s*point\s*(\d)/g, (_m, a, b) => `${a}.${b}`)
     .replace(/\bx[\s-]*ray\b/g, 'xray')
     .replace(new RegExp(`\\bextra(?=[\\s,.]+(?:${Object.keys(LETTERS).join('|')})\\b)`, 'g'), 'xray')
     .replace(/\bno more\b(?![\s,.]*(?:restrictions|remarks))/g, 'no mark')
@@ -84,6 +85,9 @@ function gamePlan(text) {
 const FIELDS = [
   ['rangeBare', /\b(?:lines?[\s,.]*)?([1-9])[\s,.]*(?:through|thru)[\s,.]*([1-9])\b|\blines?(?:[\s,.]+is)?[\s,.]*([1-9])[\s,.]*(?:-|to|for|four)[\s,.]*([1-9])\b|\b(1)[\s]*-[\s]*(3)\b(?![\s-]*\d)/g],
   ['range', /\b(?:lines?[\s,.]*)?([1-9])[\s,.]*(?:through|thru|to|-)[\s,.]*([1-9])(?:[\s,.-]*([1-9]))?[\s,.-]*(n\/a|not applicable|from your (?:capture|camera)[^,.]*)/g],
+  ['n1', /\b(ip|bp|initial point|battle position)[\s,.]+((?!heading|offset|distance)[a-z0-9]+)/g],
+  ['n2', /(?<!attack[\s,.]*)\bheading[\s,.]*(\d{3})\b(?:[\s,.]*(?:magnetic|degrees))?(?:[\s,.]*offset[\s,.]*(left|right))?/g],
+  ['n3', /\bdistance[\s,.]*(\d+(?:[.,]\d+|[\s,.]*point[\s,.]*\d+)?)[\s,.]*(nautical miles|miles|nm|kilometers|km|meters|m)?\b/g],
   ['n4', /\b(?:elevation|elev)[\s,.]*(\d(?:[\s,.-]*\d)*)[\s,.]*(feet|ft)?[\s,.]*(msl|hae)?(?=[\s,.]|$)/g],
   ['n4', /\b(\d(?:[\s,.-]*\d)*)[\s,.]*(feet|ft)?[\s,.]*(msl)\b/g],
   ['n6', new RegExp(`\\b((?:${Object.keys(LETTERS).join('|')})[\\s,.]+(?:${Object.keys(LETTERS).join('|')})[\\s,.]+)((?:\\d[\\s,.-]*){6,12})`, 'g')],
@@ -105,7 +109,33 @@ function corrections(text) {
   return out;
 }
 
+// "Line 1, IP Hammer. Line 2, 270 offset left ..." or "1, Hammer. 2, 270 ...": each value goes straight to its line
+function numbered(text) {
+  const ascending = (ms) => ms.filter((m, i) => !i || +m[1] > +ms[i - 1][1]).length === ms.length;
+  let marks = [...text.matchAll(/\bline[\s,.:]*([1-9])\b(?![\s,.-]*(?:through|thru|to|for|four|-)[\s,.]*[1-9])[\s,.:]*/g)];
+  if (marks.length < 3 || !ascending(marks)) marks = [...text.matchAll(/(?:^|[.;!?]\s+)([1-9])[\s,.:]+(?=[a-z0-9])/g)];
+  if (marks.length < (marks[0]?.[0].includes('line') ? 3 : 4) || !ascending(marks)) return null;
+  const v = {};
+  marks.forEach((m, i) => {
+    const n = +m[1], said = text.slice(m.index + m[0].length, marks[i + 1]?.index ?? text.length);
+    const typed = n === 4 ? FIELDS.find((f) => f[0] === 'n4')[1] : n === 6 ? FIELDS.filter((f) => f[0] === 'n6')[1][1] : n === 8 ? FIELDS.find((f) => f[0] === 'n8')[1] : null;
+    const probe = n === 4 ? `elevation ${said}` : n === 6 ? `grid ${said}` : said;
+    const hit = typed && new RegExp(typed.source).exec(probe);
+    let value = tidy(said);
+    if (/^(n\/a|not applicable)\b/i.test(value)) value = 'N/A';
+    else if (hit && n === 4) value = `${digits(hit[1])}${hit[3] ? ` ${hit[3].toUpperCase()}` : hit[2] ? ' ft' : ''}`;
+    else if (hit && n === 6) { const l = hit[1].split(/[\s,.]+/).filter(Boolean).map((w) => LETTERS[w] || w.toUpperCase()).join(''), d = digits(hit[2]); value = `Grid ${l ? `${l} ` : ''}${d.slice(0, d.length / 2)} ${d.slice(d.length / 2)}`; }
+    else if (hit && n === 8 && !hit[4]) value = `${cap(hit[1].replace(/[\s-]+/g, '-'))} ${digits(hit[2])} ${/^k/.test(hit[3] || '') ? 'km' : 'm'}`;
+    else if (n === 7) value = value.replace(/\bir\b/gi, 'IR');
+    else if (n === 1) value = value.replace(/\b(?:ip|bp)\b/gi, (w) => w.toUpperCase());
+    if (value) v[`n${n}`] = value;
+  });
+  return { values: v, unsure: [], options: {} };
+}
+
 function nineLine(raw) {
+  const listed = numbered(corrections(raw));
+  if (listed) return listed;
   const text = corrections(raw).replace(/\bfriendl(?:y|ies)\b|\bmarked[\s,.]*(?:by|with)\b/g, ' ');  // the row's name, said before its value
   const v = {}, spans = [], unsure = [], options = {};
   for (const [field, re] of FIELDS) {
@@ -118,7 +148,10 @@ function nineLine(raw) {
       } else if (field === 'range') {
         const value = m[4] === 'n/a' || m[4] === 'not applicable' ? 'N/A' : 'From your capture';
         for (let n = +m[1]; n <= +(m[3] || m[2]); n += 1) v[`n${n}`] = value;
-      } else if (field === 'n4') v.n4 = `${digits(m[1])}${m[3] ? ` ${m[3].toUpperCase()}` : m[2] ? ' ft' : ''}`;
+      } else if (field === 'n1') v.n1 = `${/^(?:bp|battle)/.test(m[1]) ? 'BP' : 'IP'} ${cap(m[2])}`;
+      else if (field === 'n2') v.n2 = `${m[1]}${m[2] ? `, offset ${m[2]}` : ''}`;
+      else if (field === 'n3') v.n3 = `${m[1].replace(/[\s,]*point[\s,]*/, '.').replace(',', '.')} ${!m[2] || /mile|nm/.test(m[2]) ? 'nm' : /^k/.test(m[2]) ? 'km' : 'm'}`;
+      else if (field === 'n4') v.n4 = `${digits(m[1])}${m[3] ? ` ${m[3].toUpperCase()}` : m[2] ? ' ft' : ''}`;
       else if (field === 'n6') {
         const letters = m[1].split(/[\s,.]+/).filter(Boolean).map((w) => LETTERS[w] || w.toUpperCase()).join('');
         const d = digits(m[2]);
@@ -134,8 +167,9 @@ function nineLine(raw) {
   const after4 = spans.find((s) => s.field === 'n4'), before6 = spans.find((s) => s.field === 'n6');
   if (!v.n5) {
     const from = after4 ? after4.to : Math.max(0, ...spans.filter((s) => /^range/.test(s.field)).map((s) => s.to));
-    const gap = tidy(text.slice(from, before6 ? before6.from : (spans.find((s) => s.from > from)?.from ?? text.length)));
-    if (gap) { v.n5 = gap; unsure.push('n5'); if (gap.includes(',')) options.n5 = [tidy(gap.split(',')[0]), gap]; spans.push({ field: 'n5', from, to: before6 ? before6.from : from }); spans.sort((a, b) => a.from - b.from); }
+    const end = before6 ? before6.from : (spans.find((s) => s.from > from)?.from ?? text.length);
+    const gap = tidy(text.slice(from, end));
+    if (gap) { v.n5 = gap; unsure.push('n5'); if (gap.includes(',')) options.n5 = [tidy(gap.split(',')[0]), gap]; spans.push({ field: 'n5', from, to: end }); spans.sort((a, b) => a.from - b.from); }
   }
   if (!v.n5 && spans[0]?.field === 'n4') {
     const gap = tidy(text.slice(0, spans[0].from));
@@ -183,7 +217,7 @@ function targets(text) {
 
 function remarks(text, me) {
   if (/negative remarks/.test(text) && !text.replace(/negative remarks/, '').replace(/[\s,.]/g, '')) return 'None';
-  let out = text.replace(/negative remarks/, '').replace(/plus or minus/g, '±').replace(/\b\d(?:[\s,-]+\d)+\b/g, (m) => digits(m));
+  let out = text.replace(/negative remarks/, '').replace(/^[\s,.]*remarks\b[\s,.]*/, '').replace(/plus or minus/g, '±').replace(/\b\d(?:[\s,-]+\d)+\b/g, (m) => digits(m));
   const dc = new RegExp(`\\b(?:you are[\\s,.]*)?danger[\\s,.]*close\\b[\\s,.]*(?:initials[\\s,.]*)?((?:${Object.keys(LETTERS).join('|')})(?:[\\s,.]+(?:${Object.keys(LETTERS).join('|')}))?)?`).exec(out);
   let tail = '';
   if (dc) {
@@ -213,7 +247,7 @@ function parse(heard, { me = '', jtacs = [] } = {}) {
   // and the JTAC saying their own callsign again ("BLADE 1-1, NARCO, 1-3 alpha 2") is not a value either
   const theirs = jtacs.length ? new RegExp(`\\b(?:${jtacs.map((j) => j.toLowerCase().replace(/[^a-z0-9]+/g, '[\\s,.-]*')).join('|')})\\b`, 'g') : null;
   const body = (t) => { let out = mine ? t.replace(mine, ' ') : t; if (theirs) out = out.replace(theirs, ' '); return out; };
-  const NINE_START = /\b(?:lines?[\s,.]*[1-9][\s,.]*(?:through|thru|-|to)[\s,.]*[1-9]|[1-9][\s,.]*(?:through|thru)[\s,.]*[1-9]|elevation|grid)\b|\b\d(?:[\s,.-]*\d)*[\s,.]*(?:feet|ft)?[\s,.]*msl\b/;
+  const NINE_START = /\b(?:lines?[\s,.]*[1-9][\s,.]*(?:through|thru|-|to)[\s,.]*[1-9]|[1-9][\s,.]*(?:through|thru)[\s,.]*[1-9]|elevation|grid)\b|\b\d(?:[\s,.-]*\d)*[\s,.]*(?:feet|ft)?[\s,.]*msl\b|(?:^|[.;!?]\s+)(?:line[\s,.:]*)?1[\s,.:]+(?=[a-z])/;
   if (!parts.some((p) => p.type === 'casNineLine')) {
     const i = parts.findIndex((p) => (p.type === 'gamePlan' || p.type === 'intro') && NINE_START.test(p.text));
     if (i >= 0) {

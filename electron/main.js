@@ -239,13 +239,18 @@ function speechConfig() {
   if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, app: cfg.data.pilot.audioApp, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
 }
 
+const lastPress = {};
 function onSpeech(msg) {
   if (msg.event === 'ready') { speechConfig(); speech?.send({ cmd: 'warm' }); hostLog(`speech ready: ${msg.device}`); return; }
   if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || ''); return; }
   if (msg.event === 'apps') { toBoard('setApps', msg.apps || []); return; }
   if (msg.event === 'device') { hostLog(`speech device: ${msg.device}`); return; }
   if (msg.event === 'source') { listening.source = { app: msg.app || '', live: !!msg.live }; toBoard('setSource', listening.source); return; }
-  if (msg.event === 'button') { if (msg.action === 'record') HOST.listen('toggle'); else if (msg.action === 'pick1' || msg.action === 'pick2') HOST.listen('pick', msg.action === 'pick1' ? 0 : 1); return; }
+  if (msg.event === 'button') {
+    const now = Date.now();
+    if (now - (lastPress[msg.action] || 0) < 600) return;  // a held key repeats: one press, one action
+    lastPress[msg.action] = now;
+    if (msg.action === 'record') HOST.listen('toggle'); else if (msg.action === 'pick1' || msg.action === 'pick2') HOST.listen('pick', msg.action === 'pick1' ? 0 : 1); return; }
   if (msg.event === 'file' || (msg.event === 'error' && msg.reason === 'file')) {
     toBoard('setRecordings', listRecordings(), recordingsDir());
     toBoard('setStatus', msg.event === 'file' ? `${path.basename(msg.path || '')} is ready to review.` : `Could not read ${path.basename(msg.path || '')}. Is it a WAV file?`);
@@ -258,7 +263,7 @@ function onSpeech(msg) {
   }
   else if (msg.event === 'error') {
     hostLog(`speech error: ${msg.reason} ${msg.detail || ''}`);
-    if (msg.reason === 'model' && !listening.working) return;
+    if ((msg.reason === 'model' && !listening.working) || msg.reason === 'live') return;
     listening.working = false;
     listening.note = msg.reason === 'no_audio' ? 'No sound device to listen to' : 'Could not turn that into text';
   } else if (msg.event === 'exit') {
@@ -664,6 +669,8 @@ const HOST = {
       }
       Object.assign(listening, { recording: true, startedAt: Date.now(), questions: [], note: '' });
       speech.send({ cmd: 'start' });
+      const began = listening.startedAt;
+      setTimeout(() => { if (listening.recording && listening.startedAt === began) HOST.listen('toggle'); }, 290000).unref();
       hostLog('record');
     } else if (action === 'toggle') {
       Object.assign(listening, { recording: false, working: true, note: 'Working it out…' });

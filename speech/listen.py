@@ -11,7 +11,7 @@ for sp in site.getsitepackages() + [getattr(sys, '_MEIPASS', '')]:
 
 import numpy as np
 
-MAX_SEC = 300
+MAX_SEC = 400  # the app stops a recording at 290 s; plus up to 60 s kept from before Record (Live reads chunks by index, so none may drop)
 # the game comes first: half the cores, below-normal priority (all cores froze the game and the mouse for ~10 s)
 THREADS = max(2, (os.cpu_count() or 4) // 2)
 try:
