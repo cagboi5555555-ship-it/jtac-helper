@@ -1,0 +1,147 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { TYPES: BRIEF_IDS, DEFAULT_TYPE } = require('./workspace');
+
+const DEFAULTS = {
+  version: 1,
+  callsigns: { mine: '', aircraft: '' },
+  kneeboard: { bounds: null,
+    presentation: { readMode: false, textScale: 1, sidebarCollapsed: false } },
+  workspace: { activeBrief: DEFAULT_TYPE },
+  startWithWindows: false,
+  smart: { enabled: false, airframeInCallsign: true, ordnance: ['Hydra 70', '30 mm M230', 'AGM-114'],
+    capabilities: ['Laser', 'IR pointer', 'FLIR'], roster: {} }
+};
+
+const validBounds = (b) => isObject(b) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(b[k])) &&
+  b.width >= 300 && b.height >= 300;
+
+const words = (list, max) => (Array.isArray(list) ? list : [])
+  .map((v) => String(v ?? '').trim().slice(0, 40)).filter(Boolean).slice(0, max);
+
+function writeDurable(file, text) {
+  const fd = fs.openSync(file, 'w');
+  try { fs.writeSync(fd, text, null, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
+
+function isObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function merge(base, override) {
+  const out = JSON.parse(JSON.stringify(base));
+  for (const key of Object.keys(isObject(override) ? override : {})) {
+    if (['__proto__', 'prototype', 'constructor'].includes(key)) continue;
+    const value = override[key];
+    if (isObject(value) && isObject(base[key])) out[key] = merge(base[key], value);
+    else if (value !== undefined) out[key] = isObject(value) ? merge({}, value) : JSON.parse(JSON.stringify(value));
+  }
+  return out;
+}
+
+class Config {
+  constructor(dir, onError) {
+    this.dir = dir;
+    this.file = path.join(dir, 'config.json');
+    this.data = JSON.parse(JSON.stringify(DEFAULTS));
+    this.onError = typeof onError === 'function' ? onError : () => {};
+  }
+
+  load() {
+    let raw = null;
+    try {
+      raw = fs.readFileSync(this.file, 'utf8');
+    } catch (err) {
+      if (err.code !== 'ENOENT') this.readOnly(err.message);
+      this.data = JSON.parse(JSON.stringify(DEFAULTS));
+      this.validate();
+      return this.data;
+    }
+
+    try {
+      const parsed = JSON.parse(raw.replace(/^﻿/, ''));
+      if (!isObject(parsed)) throw new Error('not a settings object');
+      this.data = merge(DEFAULTS, parsed);
+    } catch (err) {
+      const backup = this.file + `.broken-${Date.now()}`;
+      try {
+        fs.writeFileSync(backup, raw, 'utf8');
+      } catch (writeErr) {
+        this.readOnly(writeErr.message);
+      }
+      console.error(`[config] unparseable (${err.message}); kept a copy at ${backup}`);
+      this.data = JSON.parse(JSON.stringify(DEFAULTS));
+    }
+    this.validate();
+    return this.data;
+  }
+
+  validate() {
+    if (!isObject(this.data)) this.data = merge(DEFAULTS, {});
+    const d = this.data;
+    if (!isObject(d.callsigns)) d.callsigns = merge(DEFAULTS.callsigns, {});
+    if (!isObject(d.kneeboard)) d.kneeboard = merge(DEFAULTS.kneeboard, {});
+    if (!isObject(d.workspace)) d.workspace = merge(DEFAULTS.workspace, {});
+    for (const key of Object.keys(d)) if (!(key in DEFAULTS)) delete d[key];
+    d.callsigns.mine = (String(d.callsigns.mine ?? '').trim() || DEFAULTS.callsigns.mine).slice(0, 40);
+    d.callsigns.aircraft = (String(d.callsigns.aircraft ?? '').trim()
+      || DEFAULTS.callsigns.aircraft).slice(0, 40);
+    d.startWithWindows = d.startWithWindows === true;
+    const presentation = isObject(d.kneeboard.presentation) ? d.kneeboard.presentation : {};
+    d.kneeboard.presentation = {
+      readMode: presentation.readMode === true,
+      sidebarCollapsed: presentation.sidebarCollapsed === true,
+      textScale: Number.isFinite(presentation.textScale) ? Math.max(0.75, Math.min(2, presentation.textScale)) : 1
+    };
+    if (!validBounds(d.kneeboard.bounds)) d.kneeboard.bounds = null;
+
+    if (!BRIEF_IDS.includes(d.workspace.activeBrief)) d.workspace.activeBrief = DEFAULT_TYPE;
+    const smart = isObject(d.smart) ? d.smart : {};
+    const roster = {};
+    for (const [name, entry] of Object.entries(isObject(smart.roster) ? smart.roster : {}).slice(-300)) {
+      const key = String(name).trim().toUpperCase().slice(0, 40);
+      if (!key || !isObject(entry)) continue;
+      roster[key] =
+        Object.fromEntries(['n', 'o', 'c'].map((k) => [k, String(entry[k] ?? '').slice(0, 300)]));
+    }
+    d.smart = { enabled: smart.enabled === true, airframeInCallsign: smart.airframeInCallsign !== false,
+      ordnance: Array.isArray(smart.ordnance) ? words(smart.ordnance, 30) : [...DEFAULTS.smart.ordnance],
+      capabilities: Array.isArray(smart.capabilities) ? words(smart.capabilities, 30) : [...DEFAULTS.smart.capabilities],
+      roster };
+  }
+
+  readOnly(reason) {
+    console.error('[config] unreadable, not saving:', reason);
+    this.locked = true;
+    this.onError(`Settings could not be read, so changes are not saved: ${reason}`);
+  }
+
+  save() {
+    this.validate();
+    if (this.locked) return true;
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      const tmp = path.join(this.dir, `.config.${process.pid}.tmp`);
+      writeDurable(tmp, JSON.stringify(this.data, null, 2));
+      fs.renameSync(tmp, this.file);
+    } catch (err) {
+      console.error('[config] save failed:', err.message);
+      this.onError(err.message);
+      return false;
+    }
+    this.onError('');
+    return true;
+  }
+
+  patch(partial) {
+    const previous = this.data;
+    this.data = merge(this.data, partial || {});
+    this.lastSaveOK = this.save();
+    if (!this.lastSaveOK) this.data = previous;
+    return this.data;
+  }
+}
+
+module.exports = { Config, DEFAULTS, writeDurable };

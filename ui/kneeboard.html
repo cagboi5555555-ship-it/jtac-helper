@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'"><title>JTAC Helper</title><link rel="stylesheet" href="shared.css"><link rel="stylesheet" href="board.css"><script src="common.js" defer></script><script src="board.js" defer></script></head>
+<body>
+<header class="windowbar"><span class="windowbrand">JTAC Helper</span><span class="save-error" id="save-error" role="alert" hidden></span><div class="windowcontrols"><button data-window="min" aria-label="Minimize" data-icon="minimize"></button><button data-window="max" aria-label="Maximize or restore" data-icon="maximize"></button><button data-window="close" aria-label="Close app" data-icon="close"></button></div></header>
+<div class="strip" id="strip"><nav class="tabs" id="tabs" aria-label="Briefs"></nav><div class="strip-actions"><button class="button" id="strip-clear" title="Clear this card · Ctrl+Z undoes">Clear</button><button class="icon-button" id="strip-more" aria-label="More brief actions" aria-expanded="false" data-icon="more"></button><button class="icon-button strip-close" data-window="close" aria-label="Close app" data-icon="close"></button></div></div>
+<div class="workspace">
+  <aside class="sidebar" id="sidebar" aria-label="Working briefs">
+    <div class="sidebar-head"><span>Briefs</span><button class="icon-button" id="new-brief" title="New brief · Ctrl+N" aria-label="New brief" data-icon="plus"></button></div>
+    <input class="search" id="search" type="search" placeholder="Find a brief" aria-label="Find a brief">
+    <nav id="cards" class="card-list" aria-label="Briefs"></nav><p id="no-cards" class="no-cards" hidden>No matching briefs.</p>
+    <div class="sidebar-footer"><button class="button" id="settings" data-icon="settings">Settings</button><span>Local workspace</span></div>
+  </aside>
+  <main class="main">
+    <div class="toolbar"><button class="icon-button" id="sidebar-toggle" aria-label="Toggle brief list" data-icon="sidebar"></button><span class="template-name" id="template-name"></span><div class="toolbar-actions"><button class="button" id="read-mode" aria-pressed="false" data-icon="read">Read</button><button class="button" id="copy" title="Copy this brief" data-icon="copy">Copy</button><button class="icon-button" id="more" aria-label="More brief actions" aria-expanded="false" data-icon="more"></button></div></div>
+    <div class="menu brief-menu" id="brief-menu" hidden><button id="menu-new" class="narrow-only">New brief <span>Ctrl+N</span></button><button id="duplicate">Duplicate brief</button><button id="edit-layout">Edit layout</button><button id="undo">Undo <span>Ctrl+Z</span></button><button id="redo">Redo <span>Ctrl+Shift+Z</span></button><hr><button id="size-compact">Compact size</button><button id="size-full">Full size</button><button id="menu-settings" class="narrow-only">Settings</button><hr><button id="clear">Clear fields</button><button id="delete" class="danger">Delete brief</button></div>
+    <div class="canvas" id="canvas"><article class="brief-sheet">
+      <div class="brief-heading"><input id="brief-title" aria-label="Brief name" maxlength="60" spellcheck="false"><span class="filled-count" id="filled-count"></span></div>
+      <div class="context" id="context"><label>Aircraft <input id="aircraft" aria-label="Aircraft callsign" maxlength="40" spellcheck="false"></label><span class="context-separator">/</span><label>Controller <input id="controller" aria-label="Controller callsign" maxlength="40" spellcheck="false"></label></div>
+      <p class="hail" id="hail"></p>
+      <div class="brief-fields" id="fields"></div>
+      <button class="button outline clear-bottom narrow-only" id="clear-bottom" title="Ctrl+Z undoes">Clear card</button>
+      <p class="entry-tip">Click a value to type. Enter moves to the next field.</p>
+    </article></div>
+  </main>
+</div>
+<dialog id="new-dialog" aria-labelledby="new-dialog-title"><div class="dialog-head"><h2 id="new-dialog-title">New brief</h2><button class="icon-button" id="new-close" aria-label="Close" data-icon="close"></button></div><div class="dialog-body" id="template-picker"></div></dialog>
+<dialog id="layout-dialog" aria-labelledby="layout-title"><div class="dialog-head"><h2 id="layout-title">Edit layout</h2><button class="icon-button" id="layout-close" aria-label="Close" data-icon="close"></button></div>
+  <div class="dialog-body">
+    <div class="layout-top"><label>Name<input id="layout-name" maxlength="60" spellcheck="false"></label><label>Short name<input id="layout-short" maxlength="14" spellcheck="false"></label></div>
+    <label class="layout-wide">What you say to open it<input id="layout-hail" maxlength="200" spellcheck="false" placeholder="{aircraft}, {controller}, send your report."></label>
+    <div class="layout-head"><span>No.</span><span>Row name</span><span>Guide shown in the empty row</span><span>Holds</span><span></span></div>
+    <div id="layout-rows"></div>
+    <button class="button outline" id="layout-add" data-icon="plus">Add row</button>
+  </div>
+  <div class="layout-foot"><button class="button" id="layout-reset" hidden>Reset to default</button><button class="button danger" id="layout-delete" hidden>Delete brief</button><span class="layout-spacer"></span><button class="button" id="layout-cancel">Cancel</button><button class="button primary" id="layout-save">Save</button></div>
+</dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+</body></html>

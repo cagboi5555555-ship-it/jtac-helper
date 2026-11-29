@@ -1,0 +1,39 @@
+'use strict';
+window.UI = (() => {
+  const icons={
+    minimize:'<path d="M5 12h14"/>',maximize:'<rect x="5" y="5" width="14" height="14" rx="1"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+    sidebar:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+    read:'<path d="M3 5h6a4 4 0 0 1 3 1 4 4 0 0 1 3-1h6v14h-6a4 4 0 0 0-3 1 4 4 0 0 0-3-1H3Z M12 6v14"/>',
+    copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4"/>',
+    more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--sidebar)"/><circle cx="15" cy="17" r="3" fill="var(--sidebar)"/>',
+    up:'<path d="m6 15 6-6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>'
+  };
+  const $=id=>document.getElementById(id);
+  const host=(name,...args)=>window.host?.[name]?.(...args);
+  function decorate(root=document){
+    root.querySelectorAll('[data-icon]').forEach(el=>{
+      if(el.querySelector('svg'))return;
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+      svg.innerHTML=icons[el.dataset.icon]||'';el.prepend(svg);
+    });
+  }
+  function bridge(api){
+    window.JTAC=api;
+    window.__JTACBridge?.ready(call=>{
+      if(Object.prototype.hasOwnProperty.call(api,call.fn)&&typeof api[call.fn]==='function')
+        api[call.fn](...(Array.isArray(call.args)?call.args:[]));
+    });
+  }
+  let timer;
+  function toast(message,tone=''){
+    const el=$('toast');if(!el)return;
+    clearTimeout(timer);el.textContent=message;el.dataset.tone=tone;el.hidden=!message;
+    if(message)timer=setTimeout(()=>{el.hidden=true},4500);
+  }
+  document.querySelectorAll('[data-window]').forEach(b=>b.addEventListener('click',()=>host('window',b.dataset.window)));
+  decorate();
+  return {$,host,decorate,bridge,toast};
+})();
