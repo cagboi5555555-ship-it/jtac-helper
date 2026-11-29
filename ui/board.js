@@ -467,6 +467,7 @@
   ['review-close', 'review-cancel'].forEach(id => $(id).addEventListener('click', () => { audio().pause(); $('review-dialog').close(); }));
   $('review-play').addEventListener('click', () => { stopAt = 0; audio().currentTime = 0; audio().play(); });
   $('review-stop').addEventListener('click', () => audio().pause());
+  $('review-share').addEventListener('click', () => { toast('Making the report…'); host('makeReport', review.name); });
   $('review-save').addEventListener('click', () => { host('saveReview', review.name, review.rows.map(({ s, e, unsure, ...r }) => r), $('review-notes').value); audio().pause(); $('review-dialog').close(); });
   $('heard-toggle').addEventListener('click', () => { $('heard').hidden = !$('heard').hidden; });
   $('new-close').addEventListener('click', () => $('new-dialog').close());

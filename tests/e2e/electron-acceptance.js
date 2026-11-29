@@ -157,6 +157,11 @@ async function runPilot(api, board) {
   assert.strictEqual(saved.rows[0].right, true, 'a tick is saved');
   assert.strictEqual(saved.rows[1].value, 'Fixed by ear', 'a fix is saved');
   assert.strictEqual(saved.rows[1].right, false, 'a fixed row counts as wrong');
+  const madeReport = await api.host.makeReport('clip-a.wav');
+  assert.strictEqual(madeReport.ok, true, 'Share this recording makes a report');
+  const reportZip = fs.readdirSync(process.env.JTAC_DATA_DIR).filter((f) => /^JTAC Helper report .*\.zip$/.test(f)).map((f) => path.join(process.env.JTAC_DATA_DIR, f)).sort().pop();
+  assert.ok(reportZip && fs.statSync(reportZip).size > 100, 'the report zip is made (on the Desktop in the real app)');
+  fs.unlinkSync(reportZip);
   assert.strictEqual(api.host.openRecording('../boards.json').ok, false, 'only recordings in the folder can be opened');
   assert.strictEqual(api.host.saveReview('../x.wav', []).ok, false, 'and only saved next to them');
   const listen = require('../../electron/listen');

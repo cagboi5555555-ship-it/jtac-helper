@@ -26,6 +26,7 @@ let pillWin = null;
 let update = null;
 let pillReady = false;
 const speechLib = require('./speech');
+const report = require('./report');
 let speech = null;
 const listening = { working: false, recording: false, startedAt: 0, label: '', jtac: '', heard: '', unsure: {}, questions: [], note: '' };
 let displays = null;
@@ -201,6 +202,7 @@ function askView() {
 }
 
 // keys work while the game is in front; the pick keys only while the pill is asking, so they are not taken from the game
+const keyWarned = new Set();
 function registerKeys() {
   globalShortcut.unregisterAll();
   if (!pilotOn()) return;
@@ -210,7 +212,9 @@ function registerKeys() {
   const bind = (key, action) => {
     if (!key) return;
     if (/^(?:Middle|Mouse[45])$/.test(key)) { buttons[key] = action; return; }
-    try { globalShortcut.register(key, () => onSpeech({ event: 'button', action })); } catch { /* taken by another app */ }
+    let ok = false;
+    try { ok = globalShortcut.register(key, () => onSpeech({ event: 'button', action })); } catch { /* not a key Windows knows */ }
+    if (!ok && !keyWarned.has(key)) { keyWarned.add(key); hostLog(`key ${key} could not be used (taken by another app)`); }
   };
   bind(keys.record, 'record');
   if (listening.questions.length) { bind(keys.pick1, 'pick1'); bind(keys.pick2, 'pick2'); }
@@ -272,6 +276,7 @@ function ensureSpeech() {
 function heardDone(heard) {
   const result = listenLib.parse(heard, { me: cfg.data.callsigns.aircraft, jtacs: cfg.data.pilot.jtacs });
   const made = listenLib.fill(workspace, board, result, listening.jtac, hhmm());
+  hostLog(`heard ${heard.length} characters, filled ${made.length} card(s): ${heard.slice(0, 300)}`);
   for (const m of made) listening.unsure[m.id] = m.unsure;
   listening.questions = made.flatMap((m) => Object.entries(m.options).map(([key, options]) => ({ id: m.id, key, options })));
   const asked = listening.questions;
@@ -659,6 +664,7 @@ const HOST = {
       }
       Object.assign(listening, { recording: true, startedAt: Date.now(), questions: [], note: '' });
       speech.send({ cmd: 'start' });
+      hostLog('record');
     } else if (action === 'toggle') {
       Object.assign(listening, { recording: false, working: true, note: 'Working it out…' });
       const d = new Date(), two = (n) => String(n).padStart(2, '0');
@@ -744,6 +750,22 @@ const HOST = {
 
   openData() {
     shell.openPath(dataDir());
+  },
+
+  // one zip on the Desktop: log, settings, PC details and a recording (the newest, or the one named)
+  async makeReport(name) {
+    const wavs = (name ? [name] : listRecordings().slice(0, 1).map((r) => r.name)).map((n) => recordingPath(n)).filter(Boolean);
+    try {
+      const zip = await report.make({ dataDir: dataDir(), version: app.getVersion(), recordings: wavs, out: hiddenHarness ? dataDir() : app.getPath('desktop'),
+        extra: `Role ${cfg.data.role} · listen to ${cfg.data.pilot.audioApp || 'everything'} · speech ${speech ? 'running' : 'off'}` });
+      if (!hiddenHarness) shell.showItemInFolder(zip);
+      toBoard('setStatus', 'Report saved on your Desktop. Drag it into Discord to send it.');
+      return { ok: true };
+    } catch (err) {
+      hostLog(`report failed: ${err.message}`);
+      toBoard('setStatus', 'Could not make the report.');
+      return { ok: false };
+    }
   },
 
   update(answer) {

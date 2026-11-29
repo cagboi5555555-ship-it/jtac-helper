@@ -69,7 +69,7 @@ line, and threats and abort codes under remarks.
 
 ## Pilot mode (preview)
 
-Settings → **I am the: Pilot**. Add your callsign and the JTACs who call you in. A **Record** bar appears on the kneeboard and a small pill sits top right, on top of the game. Press Record when a brief starts and Stop when it ends; the game plan and 9-line fill in, unsure rows are marked yellow, and **What I heard** shows the transcript. Click the JTAC name to switch JTAC. **Recordings → Add recording…** takes anyone's WAV clip, turns it into text and lists it for review. Speech recognition runs on your PC: the first start downloads the speech model (about 1.6 GB), and a 30 s brief takes about 10 s to turn into text.
+Settings → **I am the: Pilot**. Add your callsign and the JTACs who call you in. A **Record** bar appears on the kneeboard and a small pill sits top right, on top of the game. Press Record when a brief starts and Stop when it ends; the game plan and 9-line fill in, unsure rows are marked yellow, and **What I heard** shows the transcript. Click the JTAC name to switch JTAC. Something wrong? **Settings → Send a problem → Make report** puts one file on your Desktop; drag it into Discord. A single recording: **Review → Share this recording**. **Recordings → Add recording…** takes anyone's WAV clip, turns it into text and lists it for review. Speech recognition runs on your PC: the first start downloads the speech model (about 1.6 GB), and a 30 s brief takes about 10 s to turn into text.
 
 ## Settings
 

@@ -59,6 +59,7 @@
   $('rec-choose').addEventListener('click', () => host('chooseRecordings'));
   $('rec-open').addEventListener('click', () => host('openRecordings'));
   $('open-data').addEventListener('click', () => host('openData'));
+  $('make-report').addEventListener('click', () => { toast('Making the report…'); host('makeReport'); });
   document.querySelectorAll('[data-page]').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('[data-page]').forEach(o => o.classList.toggle('active', o === b));
     $(`page-${b.dataset.page}`).scrollIntoView({ block: 'start' });
