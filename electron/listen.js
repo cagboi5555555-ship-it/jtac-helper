@@ -14,7 +14,8 @@ function fill(workspace, board, result, jtac, stamp) {
   const made = [];
   const who = result.jtac || jtac || 'JTAC';
   const plan = result.briefs.find((b) => b.type === 'gamePlan');
-  const attacks = result.briefs.filter((b) => b.type === 'casNineLine' || b.type === 'ccaFiveLine');
+  let attacks = result.briefs.filter((b) => b.type === 'casNineLine' || b.type === 'ccaFiveLine');
+  if (plan && !attacks.length) { attacks = [{ type: 'casNineLine', values: {}, unsure: [] }]; result.briefs.push(attacks[0]); }
   if (plan) for (const a of attacks) a.values = { ...plan.values, ...a.values };
   let set = '';
   for (const brief of result.briefs.filter((b) => !(b === plan && attacks.length))) {

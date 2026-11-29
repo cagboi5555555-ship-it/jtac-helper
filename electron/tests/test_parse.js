@@ -104,4 +104,13 @@ assert.deepStrictEqual(parse('BLADE 1-1, NARCO. Game plan, type 2, no mark, no m
 assert.strictEqual(brief(parse('Visor, again plan, type 2, bomb on target. Advise ready for 9-line. Lines 1 through 3, n/a, no mark.', ctx), 'casNineLine').n7, 'No mark', '"again plan" is the game plan');
 assert.strictEqual(fixed('Elevation 380 MSL. Grid 123 456, target point index 1-1.').n1, undefined, 'a 1-1 is not lines 1-3');
 assert.ok(/^right pole, overhead/i.test(fixed('Elevation 380 MSL. Grid 123 456. No mark, west, 100 meters, right pole, overhead, follow engagement.').n9), 'right pole is right pull');
+// a real Record from a friend (screenshot): the 9-line ran on inside the game plan, unheard "advise ready for 9-line"
+const run = parse('BLADE 1-1, NARCO, advise ready for game plan. Type 2, bomb on target, high angle gun strength, otherwise, every game plan, lines 1 through 3 from overhead, 5 -1, MSL, 1 by house, break, xray echo 2 -2, 9, 1 -8 -8. No more, friendlies, north -east, 5 -0 -0. Left -hand, pullback, third overhead, following engagement, no more restrictions', ctx);
+const rn = brief(run, 'casNineLine'), rg = brief(run, 'gamePlan');
+assert.ok(rn, 'the 9-line is found inside the game plan');
+assert.deepStrictEqual([rg.gp1, rg.gp2], ['Type 2', 'Bomb on target']);
+assert.ok(!/msl|xray|overhead/i.test(rg.gp6 || ''), `the 9-line is not in the intent, got ${rg.gp6}`);
+assert.deepStrictEqual([rn.n1, rn.n4, rn.n6, rn.n7, rn.n8], ['From overhead', '51 MSL', 'Grid XE 229 188', 'No mark', 'North-east 500 m']);
+assert.ok(/1 by house/i.test(rn.n5), `description, got ${rn.n5}`);
+assert.ok(/^left -?hand, pullback/i.test(rn.n9), `egress, got ${rn.n9}`);
 console.log('parse passed');

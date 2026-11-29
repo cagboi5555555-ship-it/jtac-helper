@@ -24,6 +24,7 @@ function normalise(text) {
     .replace(/n\/a|\bn\.a\.?|\bn-a\b|\bna\b/g, 'n/a')
     .replace(/\b(?:again|game)[\s,.-]*pla[yn]\b/g, 'game plan')
     .replace(/\bx[\s-]*ray\b/g, 'xray')
+    .replace(/\bno more\b(?![\s,.]*(?:restrictions|remarks))/g, 'no mark')
     .replace(/(?<=\d[\s,.-]*)power(?=[\s,.-]*\d)/g, '4')
     .replace(/\?/g, '.')
     .replace(/\b(?:i'?ll see you (?:next time|in the next one)|we'?ll be right back|thank you(?: very much)?|thanks? (?:you )?for watching|please subscribe)\b[.!]?/g, ' ')
@@ -82,10 +83,12 @@ const FIELDS = [
   ['rangeBare', /\b(?:lines?[\s,.]*)?([1-9])[\s,.]*(?:through|thru)[\s,.]*([1-9])\b|\blines[\s,.]*([1-9])[\s,.]*-[\s,.]*([1-9])\b|\b(1)[\s]*-[\s]*(3)\b(?![\s-]*\d)/g],
   ['range', /\b(?:lines?[\s,.]*)?([1-9])[\s,.]*(?:through|thru|to|-)[\s,.]*([1-9])(?:[\s,.-]*([1-9]))?[\s,.-]*(n\/a|not applicable|from your (?:capture|camera)[^,.]*)/g],
   ['n4', /\b(?:elevation|elev)[\s,.]*(\d(?:[\s,.-]*\d)*)[\s,.]*(feet|ft)?[\s,.]*(msl|hae)?(?=[\s,.]|$)/g],
+  ['n4', /\b(\d(?:[\s,.-]*\d)*)[\s,.]*(feet|ft)?[\s,.]*(msl)\b/g],
+  ['n6', new RegExp(`\\b((?:${Object.keys(LETTERS).join('|')})[\\s,.]+(?:${Object.keys(LETTERS).join('|')})[\\s,.]+)((?:\\d[\\s,.-]*){6,12})`, 'g')],
   ['n6', new RegExp(`\\b(?:grid|coordinates?)[\\s,.]*((?:${LETTER}[\\s,.]+){0,2})((?:\\d[\\s,.-]*){4,12})`, 'g')],
   ['n7', /\b(no mark|laser(?:[\s,.]*code)?[\s,.]*\d{4}|laser|smoke|ir pointer|ir|white phosphorus|wp)\b/g],
-  ['n8', new RegExp(`\\b(${DIR}(?:[\\s-]*${DIR})?)[\\s,.]*(\\d+)[\\s,.]*(meters|metres|m|kilometers|km)\\b|\\b(no factor)\\b`, 'g')],
-  ['n9', /\b((?:left|right)[\s,.]*(?:pull|pole|poll)|egress|pull|remain|push)\b/g]
+  ['n8', new RegExp(`\\b(${DIR}(?:[\\s-]*${DIR})?)[\\s,.]*(\\d(?:[\\s-]*\\d)*)[\\s,.]*(meters|metres|m|kilometers|km)?\\b|\\b(no factor)\\b`, 'g')],
+  ['n9', /\b((?:left|right)[\s,.-]*(?:hand[\s,.]*)?(?:pull|pole|poll)\w*|egress|pull|remain|push)\b/g]
 ];
 // "correction" re-says a value: give it its keyword again so the later value wins.
 // "disregard" drops what was just said. Without a line number, it is the closest field before.
@@ -101,7 +104,7 @@ function corrections(text) {
 }
 
 function nineLine(raw) {
-  const text = corrections(raw);
+  const text = corrections(raw).replace(/\bfriendl(?:y|ies)\b/g, ' ');  // the row's name, said before its value
   const v = {}, spans = [], unsure = [], options = {};
   for (const [field, re] of FIELDS) {
     for (const m of text.matchAll(re)) {
@@ -119,7 +122,7 @@ function nineLine(raw) {
         const d = digits(m[2]);
         v.n6 = `Grid ${letters ? `${letters} ` : ''}${d.slice(0, d.length / 2)} ${d.slice(d.length / 2)}`;
       } else if (field === 'n7') v.n7 = cap(m[1]);
-      else if (field === 'n8') v.n8 = m[4] ? 'No factor' : `${cap(m[1].replace(/\s+/g, '-'))} ${m[2]} ${/^k/.test(m[3]) ? 'km' : 'm'}`;
+      else if (field === 'n8') { if (!m[4] && !m[3] && v.n8) continue; v.n8 = m[4] ? 'No factor' : `${cap(m[1].replace(/[\s-]+/g, '-'))} ${digits(m[2])} ${/^k/.test(m[3] || '') ? 'km' : 'm'}`; }
       else if (field === 'n9') { v.n9 = tidy(text.slice(m.index)); spans.push({ field, from: m.index, to: text.length }); break; }
       spans.push({ field, from: m.index, to: m.index + m[0].length });
     }
@@ -207,6 +210,11 @@ function parse(heard, { me = '', jtacs = [] } = {}) {
   // and the JTAC saying their own callsign again ("BLADE 1-1, NARCO, 1-3 alpha 2") is not a value either
   const theirs = jtacs.length ? new RegExp(`\\b(?:${jtacs.map((j) => j.toLowerCase().replace(/[^a-z0-9]+/g, '[\\s,.-]*')).join('|')})\\b`, 'g') : null;
   const body = (t) => { let out = mine ? t.replace(mine, ' ') : t; if (theirs) out = out.replace(theirs, ' '); return out; };
+  const NINE_START = /\b(?:lines?[\s,.]*[1-9][\s,.]*(?:through|thru|-|to)[\s,.]*[1-9]|[1-9][\s,.]*(?:through|thru)[\s,.]*[1-9]|elevation|grid)\b|\b\d(?:[\s,.-]*\d)*[\s,.]*(?:feet|ft)?[\s,.]*msl\b/;
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const at = parts[i].type === 'gamePlan' && !parts.some((p) => p.type === 'casNineLine') ? NINE_START.exec(parts[i].text) : null;
+    if (at) parts.splice(i, 1, { type: 'gamePlan', text: parts[i].text.slice(0, at.index) }, { type: 'casNineLine', text: parts[i].text.slice(at.index) });
+  }
   let nines = [];
   for (const part of parts) {
     if (part.type === 'gamePlan') result.briefs.push({ type: 'gamePlan', values: gamePlan(body(part.text)), unsure: [] });

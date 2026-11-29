@@ -54,7 +54,8 @@ contextBridge.exposeInMainWorld('host', {
   saveReview: (name, rows, notes) => out('saveReview', name, rows, notes),
   chooseRecordings: () => out('chooseRecordings'),
   openRecordings: () => out('openRecordings'),
-  addRecording: () => out('addRecording')
+  addRecording: () => out('addRecording'),
+  audioApps: () => out('audioApps')
 });
 
 contextBridge.exposeInMainWorld('__JTACBridge', {

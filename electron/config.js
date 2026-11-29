@@ -15,7 +15,7 @@ const DEFAULTS = {
   checkUpdates: true,
   setupDone: false,
   role: 'jtac',
-  pilot: { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, engine: 'auto', keepClips: true, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' } },
+  pilot: { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, engine: 'auto', keepClips: true, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '' },
   smart: { enabled: false, airframeInCallsign: true, ordnance: ['Hydra 70', '30 mm M230', 'AGM-114'],
     capabilities: ['Laser', 'IR pointer', 'FLIR'], roster: {} }
 };
@@ -103,6 +103,7 @@ class Config {
       onlyMine: p.onlyMine !== false, bufferSec: [10, 15, 30, 60].includes(p.bufferSec) ? p.bufferSec : 15,
       engine: ['auto', 'light', 'strong'].includes(p.engine) ? p.engine : 'auto', keepClips: p.keepClips !== false,
       recordingsDir: typeof p.recordingsDir === 'string' && p.recordingsDir.length < 500 ? p.recordingsDir : '',
+      audioApp: typeof p.audioApp === 'string' && /^[\w .()+-]{1,80}\.exe$/i.test(p.audioApp) ? p.audioApp : '',
       keys: Object.fromEntries(['record', 'pick1', 'pick2'].map((k) => [k, KEY.test(p.keys?.[k]) ? p.keys[k] : ''])) };
     const presentation = isObject(d.kneeboard.presentation) ? d.kneeboard.presentation : {};
     d.kneeboard.presentation = {

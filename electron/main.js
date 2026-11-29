@@ -232,12 +232,14 @@ function speechPrompt() {
 }
 
 function speechConfig() {
-  if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, engine: cfg.data.pilot.engine, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
+  if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, engine: cfg.data.pilot.engine, app: cfg.data.pilot.audioApp, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
 }
 
 function onSpeech(msg) {
   if (msg.event === 'ready') { speechConfig(); speech?.send({ cmd: 'warm' }); hostLog(`speech ready: ${msg.device}`); return; }
   if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || ''); return; }
+  if (msg.event === 'apps') { toBoard('setApps', msg.apps || []); return; }
+  if (msg.event === 'source') { listening.source = { app: msg.app || '', live: !!msg.live }; toBoard('setSource', listening.source); return; }
   if (msg.event === 'button') { if (msg.action === 'record') HOST.listen('toggle'); else if (msg.action === 'pick1' || msg.action === 'pick2') HOST.listen('pick', msg.action === 'pick1' ? 0 : 1); return; }
   if (msg.event === 'file' || (msg.event === 'error' && msg.reason === 'file')) {
     toBoard('setRecordings', listRecordings(), recordingsDir());
@@ -713,6 +715,13 @@ const HOST = {
     return { ok: true };
   },
 
+  audioApps() {
+    if (!ensureSpeech()) return { ok: false };
+    speech.send({ cmd: 'apps' });
+    if (listening.source) toBoard('setSource', listening.source);
+    return { ok: true };
+  },
+
   async chooseRecordings() {
     const pick = await dialog.showOpenDialog(boardWin, { title: 'Recordings folder', properties: ['openDirectory', 'createDirectory'], defaultPath: recordingsDir() });
     if (pick.canceled || !pick.filePaths[0]) return { ok: false };
@@ -767,7 +776,7 @@ const HOST = {
     if (typeof view.checkUpdates === 'boolean') incoming.checkUpdates = view.checkUpdates;
     if (view.setupDone === true) incoming.setupDone = true;
     if (view.pilot && typeof view.pilot === 'object' && !Array.isArray(view.pilot)) {
-      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'engine', 'keepClips', 'recordingsDir', 'keys']
+      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'engine', 'keepClips', 'recordingsDir', 'keys', 'audioApp']
         .filter((k) => Object.hasOwn(view.pilot, k)).map((k) => [k, view.pilot[k]]));
     }
     if (view.smart && typeof view.smart === 'object') {

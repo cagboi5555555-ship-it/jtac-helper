@@ -43,6 +43,17 @@
       showKeys();
     });
   }));
+  let appList = [];
+  const appName = a => (a.title && a.title.length <= 40 ? a.title : a.exe.replace(/\.exe$/i, ''));
+  const showApps = () => {
+    const box = $('pilot-app'), saved = pilot.audioApp || '';
+    const list = appList.some(a => a.exe.toLowerCase() === saved.toLowerCase()) || !saved ? appList : [...appList, { exe: saved, title: `${saved.replace(/\.exe$/i, '')} (not running)` }];
+    const seen = new Set();
+    box.replaceChildren(new Option('Everything on this PC', ''), ...list.filter(a => !seen.has(a.exe.toLowerCase()) && seen.add(a.exe.toLowerCase())).map(a => new Option(appName(a), a.exe)));
+    box.value = saved;
+  };
+  $('pilot-app').addEventListener('focus', () => host('audioApps'));
+  $('pilot-app').addEventListener('change', () => { pilot.audioApp = $('pilot-app').value; host('saveConfig', { pilot: { audioApp: pilot.audioApp } }); });
   $('check-now').addEventListener('click', () => host('update', 'check'));
   $('rec-choose').addEventListener('click', () => host('chooseRecordings'));
   $('rec-open').addEventListener('click', () => host('openRecordings'));
@@ -58,11 +69,17 @@
       smart = { ...(value?.smart || {}) }; showSwitch('smart-enabled', !!smart.enabled); showSwitch('smart-airframe', smart.airframeInCallsign !== false);
       role = value?.role === 'pilot' ? 'pilot' : 'jtac'; pilot = { ...(value?.pilot || {}) }; $('jtacs').value = (pilot.jtacs || []).join('\n'); showRole();
       pilotSwitches.forEach(([id, key]) => showSwitch(id, !!pilot[key]));
-      showPicks('pilot-pill-at', pilot.pillAt); showPicks('pilot-buffer', pilot.bufferSec); showPicks('pilot-engine', pilot.engine); showKeys();
+      showPicks('pilot-pill-at', pilot.pillAt); showPicks('pilot-buffer', pilot.bufferSec); showPicks('pilot-engine', pilot.engine); showKeys(); showApps(); if (role === 'pilot') host('audioApps');
       app = { startWithWindows: !!value?.startWithWindows, checkUpdates: value?.checkUpdates !== false };
       $('rec-dir').textContent = value?.recordingsDir || '';
       showSwitch('start-windows', app.startWithWindows); showSwitch('check-updates', app.checkUpdates); showPicks('text-scale', value?.textScale ?? 1);
       $('smart-ordnance').value = (smart.ordnance || []).join('\n'); $('smart-capabilities').value = (smart.capabilities || []).join('\n');
+    },
+    setApps(list) { appList = list || []; showApps(); },
+    setSource(s) {
+      const name = $('pilot-app').selectedOptions[0]?.textContent || s.app;
+      $('app-state').textContent = !s.app ? 'Only this app is heard, so music and voice chat are left out. With TFAR or ACRE, radios come through TeamSpeak.'
+        : s.live ? `Listening to ${name} only.` : `${name.replace(/ \(not running\)$/, '')} is not running, so everything is heard until it starts.`;
     },
     setStatus(text) { if (text) toast(text); },
     setRecordingsDir(dir) { $('rec-dir').textContent = dir; },

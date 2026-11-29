@@ -16,6 +16,8 @@ assert.ok(!cards[0].undoStack.length, 'a filled card starts with a clean undo hi
 assert.deepStrictEqual(fill(w, w.fresh(), parse('radio chatter only', {}), 'X', '1'), [], 'nothing placed makes no cards');
 const lone = fill(w, w.fresh(), parse('BLADE 1-1, NARCO, advise ready for game plan. Type 1 control, bomb on coordinate.', {}), '', '1');
 assert.strictEqual(lone.length, 1, 'a game plan on its own still gets a card');
+const b2 = w.fresh(), lone2 = fill(w, b2, parse('NARCO, advise ready for game plan. Type 1 control, bomb on coordinate.', {}), '', '1');
+assert.strictEqual(w.mission(b2).cards.find((c) => c.id === lone2[0].id).type, 'casNineLine', 'a game plan on its own becomes a 9-line, never a game plan card');
 const board4 = w.fresh();
 const heard4 = 'NARCO, advise ready for game plan. Type 3 control. Advise ready for 9-line. 1 through 3 N/A. First target, elevation 15 MSL, truck, grid 111 222. Second target, elevation 16 MSL, tank, grid 111 333. No mark.';
 const made4 = fill(w, board4, parse(heard4, { me: 'BLADE 1-1', jtacs: ['NARCO'] }), '', '1702');

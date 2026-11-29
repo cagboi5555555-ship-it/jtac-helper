@@ -1,7 +1,7 @@
 # Speech sidecar for pilot mode. JSON lines on stdin, JSON lines on stdout.
 # Keeps the last bufferSec seconds of what the PC plays in memory (never on disk), records from
 # there on "start", and on "stop" transcribes with faster-whisper; the audio is saved only if asked.
-import json, os, pathlib, sys, threading, time, wave, collections, site
+import json, os, pathlib, subprocess, sys, threading, time, wave, collections, site
 
 for sp in site.getsitepackages() + [getattr(sys, '_MEIPASS', '')]:
     for sub in ('cublas', 'cudnn'):
@@ -12,6 +12,23 @@ for sp in site.getsitepackages() + [getattr(sys, '_MEIPASS', '')]:
 import numpy as np
 
 MAX_SEC = 300
+# the game comes first: half the cores, below-normal priority (all cores froze the game and the mouse for ~10 s)
+THREADS = max(2, (os.cpu_count() or 4) // 2)
+try:
+    import ctypes
+    ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
+except Exception:
+    pass
+HELPER = pathlib.Path(getattr(sys, '_MEIPASS', pathlib.Path(__file__).parent / 'bin')) / 'capture.exe'
+QUIET = 0x08000000  # CREATE_NO_WINDOW
+
+
+def apps():
+    # apps playing sound right now (speech/capture.cs): [{pid, exe, title}]
+    try:
+        return json.loads(subprocess.run([str(HELPER), 'list'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=10, creationflags=QUIET).stdout or '[]')
+    except Exception:
+        return []
 out_lock = threading.Lock()
 
 
@@ -29,10 +46,51 @@ class Capture:
         self.chunks = collections.deque()  # (arrival time, bytes)
         self.buffer_sec, self.started = 15, None
         self.lock = threading.Lock()
+        self.app, self.helper, self.pid = '', None, 0
         self.stream = self.pa.open(format=pyaudio.paInt16, channels=self.channels, rate=self.rate, input=True,
-                                   input_device_index=dev['index'], frames_per_buffer=1024, stream_callback=self.take)
+                                   input_device_index=dev['index'], frames_per_buffer=1024, stream_callback=self.everything)
+        threading.Thread(target=self.watch, daemon=True).start()
 
-    def take(self, data, _frames, _info, _status):
+    def everything(self, data, _frames, _info, _status):
+        if not self.helper:  # one app picked and running: the rest of the PC is not heard
+            self.take(data)
+        return (None, 0)  # paContinue
+
+    # "Listen to": one app (TeamSpeak for TFAR / ACRE radios) instead of everything; followed across restarts of that app
+    def watch(self):
+        last = None
+        while True:
+            if self.helper and self.helper.poll() is not None:
+                self.helper, self.pid = None, 0
+            if self.app and not self.helper:
+                found = next((a for a in apps() if a['exe'].lower() == self.app.lower()), None)
+                if found:
+                    self.pid = found['pid']
+                    self.helper = subprocess.Popen([str(HELPER), str(self.pid), str(self.rate), str(self.channels)], stdout=subprocess.PIPE,
+                                                   stderr=subprocess.DEVNULL, creationflags=QUIET)
+                    threading.Thread(target=self.read, args=(self.helper,), daemon=True).start()
+            elif not self.app and self.helper:
+                self.helper.kill(); self.helper, self.pid = None, 0
+            now = (self.app, bool(self.helper))
+            if now != last:
+                say(event='source', app=self.app, live=bool(self.helper)); last = now
+            time.sleep(3)
+
+    def read(self, helper):
+        while True:
+            data = helper.stdout.read(self.rate * self.channels // 25)
+            if not data:
+                return
+            if helper is self.helper:
+                self.take(data)
+
+    def pick(self, app):
+        if app != self.app:
+            self.app = app
+            if self.helper:
+                self.helper.kill(); self.helper = None
+
+    def take(self, data):
         now = time.monotonic()
         with self.lock:
             self.chunks.append((now, data))
@@ -40,7 +98,6 @@ class Capture:
             keep_from = max(keep_from, now - MAX_SEC)
             while self.chunks and self.chunks[0][0] < keep_from:
                 self.chunks.popleft()
-        return (None, 0)  # paContinue
 
     def start(self):
         with self.lock:
@@ -99,12 +156,13 @@ class Ear:
         if key != self.key:
             say(event='model', state='loading', name=name, device=device)
             try:
-                self.model = WhisperModel(name, device=device, compute_type='float16' if device == 'cuda' else 'int8', download_root=models or None)
+                self.model = WhisperModel(name, device=device, compute_type='float16' if device == 'cuda' else 'int8', download_root=models or None,
+                                          cpu_threads=THREADS)
             except Exception:
                 if device != 'cuda':
                     raise
                 device, key = 'cpu', (name, 'cpu')
-                self.model = WhisperModel(name, device='cpu', compute_type='int8', download_root=models or None)
+                self.model = WhisperModel(name, device='cpu', compute_type='int8', download_root=models or None, cpu_threads=THREADS)
             self.key = key
             say(event='model', state='ready', name=name, device=device)
         return self.model
@@ -153,21 +211,24 @@ def transcribe_file(ear, path, cfg):
 
 class Buttons:
     # mouse buttons bound in the app (Middle, Mouse4, Mouse5): a press is reported, never blocked from the game
+    # the hook runs in capture.exe: a hook in this process stalled every click on the PC while Whisper was busy
     def __init__(self):
-        self.map, self.listener = {}, None
+        self.map, self.helper = {}, None
 
     def update(self, new, clear=False):
         self.map = dict(new)
-        if self.map and not self.listener:
-            from pynput import mouse
-            names = {mouse.Button.middle: 'Middle', mouse.Button.x1: 'Mouse4', mouse.Button.x2: 'Mouse5'}
+        if self.map and not (self.helper and self.helper.poll() is None):
+            self.helper = subprocess.Popen([str(HELPER), 'buttons'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                           text=True, creationflags=QUIET)
+            threading.Thread(target=self.read, args=(self.helper,), daemon=True).start()
+        elif not self.map and self.helper:
+            self.helper.kill(); self.helper = None
 
-            def click(_x, _y, button, pressed):
-                action = self.map.get(names.get(button))
-                if pressed and action:
-                    say(event='button', action=action)
-            self.listener = mouse.Listener(on_click=click, daemon=True)
-            self.listener.start()
+    def read(self, helper):
+        for line in helper.stdout:
+            action = self.map.get(line.strip())
+            if action and helper is self.helper:
+                say(event='button', action=action)
 
 
 def main():
@@ -202,12 +263,16 @@ def main():
         cmd = msg.get('cmd')
         if cmd == 'config':
             cfg.update({k: msg[k] for k in ('engine', 'models', 'prompt') if k in msg})
+            if isinstance(msg.get('app'), str):
+                cap.pick(msg['app'])
             if isinstance(msg.get('bufferSec'), (int, float)):
                 cap.buffer_sec = max(0, min(60, msg['bufferSec']))
         elif cmd == 'start':
             cap.start(); say(event='recording')
         elif cmd == 'stop':
             threading.Thread(target=finish, args=(msg.get('save') or '',), daemon=True).start()
+        elif cmd == 'apps':
+            threading.Thread(target=lambda: say(event='apps', apps=apps()), daemon=True).start()
         elif cmd == 'buttons':
             buttons.update(msg.get('map') or {}, clear=True)
         elif cmd == 'file':

@@ -7,5 +7,6 @@ build-out/
 test-artifacts/
 engine/
 speech/.venv/
+speech/bin/
 speech/build/
 speech/dist/
