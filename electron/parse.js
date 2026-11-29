@@ -92,8 +92,9 @@ const FIELDS = [
   ['n4', /\b(\d(?:[\s,.-]*\d)*)[\s,.]*(feet|ft)?[\s,.]*(msl)\b/g],
   ['n6', new RegExp(`\\b((?:${Object.keys(LETTERS).join('|')})[\\s,.]+(?:${Object.keys(LETTERS).join('|')})[\\s,.]+)((?:\\d[\\s,.-]*){6,12})`, 'g')],
   ['n6', new RegExp(`\\b(?:grid|coordinates?)[\\s,.]*((?:${LETTER}[\\s,.]+){0,2})((?:\\d[\\s,.-]*){4,12})`, 'g')],
-  ['n7', /\b(no mark|laser(?:[\s,.]*code)?[\s,.]*\d{4}|laser|smoke|ir[\s,.]*(?:pointer|sparkle)|sparkle|ir|white phosphorus|wp)\b/g],
+  ['n7', /\b(no mark|laser(?:[\s,.]*code)?[\s,.]*\d(?:[\s,.-]*\d){3}|laser|smoke|ir[\s,.]*(?:pointer|sparkle)|sparkle|ir|white phosphorus|wp)\b/g],
   ['n8', new RegExp(`\\b(${DIR}(?:[\\s-]*${DIR})?)[\\s,.]*(\\d(?:[\\s-]*\\d)*)[\\s,.]*(meters|metres|m|kilometers|km)?\\b|\\b(no factor)\\b`, 'g')],
+  ['n8b', new RegExp(`\\b(\\d(?:[\\s-]*\\d)*)[\\s,.]*(meters|metres|m|kilometers|km)[\\s,.]*(${DIR}(?:[\\s-]*${DIR})?)\\b`, 'g')],
   ['n9', /\b((?:left|right)[\s,.-]*(?:hand[\s,.]*)?(?:pull|pole|poll)\w*|egress|pull|remain|push)\b/g]
 ];
 // "correction" re-says a value: give it its keyword again so the later value wins.
@@ -161,8 +162,9 @@ function nineLine(raw) {
         const letters = m[1].split(/[\s,.]+/).filter(Boolean).map((w) => LETTERS[w] || w.toUpperCase()).join('');
         const d = digits(m[2]);
         v.n6 = `Grid ${letters ? `${letters} ` : ''}${d.slice(0, d.length / 2)} ${d.slice(d.length / 2)}`;
-      } else if (field === 'n7') v.n7 = cap(m[1]).replace(/\bir\b/gi, 'IR');
+      } else if (field === 'n7') v.n7 = cap(m[1]).replace(/\bir\b/gi, 'IR').replace(/(\d)[\s,.-]+(?=\d)/g, '$1');
       else if (field === 'n8') { if (!m[4] && !m[3] && v.n8) continue; v.n8 = m[4] ? 'No factor' : `${cap(m[1].replace(/[\s-]+/g, '-'))} ${digits(m[2])} ${/^k/.test(m[3] || '') ? 'km' : 'm'}`; }
+      else if (field === 'n8b') { if (v.n8) continue; v.n8 = `${cap(m[3].replace(/[\s-]+/g, '-'))} ${digits(m[1])} ${/^k/.test(m[2]) ? 'km' : 'm'}`; spans.push({ field: 'n8', from: m.index, to: m.index + m[0].length }); continue; }
       else if (field === 'n9') {
         const end = text.indexOf('|', m.index) < 0 ? text.length : text.indexOf('|', m.index);  // the egress ends where the pilot starts a readback
         v.n9 = tidy(text.slice(m.index, end)); spans.push({ field, from: m.index, to: end }); break;

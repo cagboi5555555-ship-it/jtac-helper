@@ -158,4 +158,6 @@ assert.ok(/fire for effect/i.test(f2.c1) && /green smoke/i.test(f2.c2) && /beari
 const rb = brief(parse('Hawg 1-1, Viper, advise ready for 9-line. Lines 1 through 3 N/A. Elevation 380 MSL, truck, grid 123 456. No mark. South 800 meters. Egress left pull. Hawg 1-1, readback, 380 MSL, grid 123 456, south 800.', hawg), 'casNineLine');
 assert.strictEqual(rb.n9, 'Egress left pull', `the pilot's readback is not part of the egress, got ${rb.n9}`);
 assert.strictEqual(rb.n4, '380 MSL');
+assert.strictEqual(fixed('Elevation 380 MSL, truck, grid 123 456. Laser code 1 6 8 8. South 800 meters.').n7, 'Laser code 1688', 'a laser code said digit by digit');
+assert.strictEqual(fixed('Elevation 380 MSL, truck, grid 123 456. No mark. Friendlies 800 meters south. Egress east.').n8, 'South 800 m', 'distance before direction');
 console.log('parse passed');
