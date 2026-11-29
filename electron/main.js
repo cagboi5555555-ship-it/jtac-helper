@@ -264,6 +264,9 @@ function onSpeech(msg) {
   }
   else if (msg.event === 'error') {
     hostLog(`speech error: ${msg.reason} ${msg.detail || ''}`);
+    // the first start downloads the model: without internet, say so instead of a vague error
+    const offline = /connect|resolve|network|internet|offline|timed? ?out|LocalEntryNotFound|HTTPS?Connection|getaddrinfo/i.test(msg.detail || '');
+    if (offline) { listening.working = false; listening.note = 'The speech model needs internet once to download'; pushListen(); return; }
     if ((msg.reason === 'model' && !listening.working) || msg.reason === 'live') return;
     listening.working = false;
     listening.note = msg.reason === 'no_audio' ? 'No sound device to listen to' : 'Could not turn that into text';
