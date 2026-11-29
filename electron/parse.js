@@ -119,11 +119,12 @@ function numbered(text, five = false) {
   if (marks.length < (marks[0]?.[0].includes('line') ? 3 : 4) || !ascending(marks)) return null;
   const v = {};
   marks.forEach((m, i) => {
-    const n = +m[1], typedLine = five ? 0 : n, said = text.slice(m.index + m[0].length, marks[i + 1]?.index ?? text.length);
+    // "line 4, 450 feet, correction, 540 feet": what follows the last correction in a line is its value
+    const n = +m[1], typedLine = five ? 0 : n, said = text.slice(m.index + m[0].length, marks[i + 1]?.index ?? text.length).split(/\bcorrection\b[\s,.]*/).pop();
     if (five && n > 5) return;
     const typed = five ? null : n === 4 ? FIELDS.find((f) => f[0] === 'n4')[1] : n === 6 ? FIELDS.filter((f) => f[0] === 'n6')[1][1] : n === 8 ? FIELDS.find((f) => f[0] === 'n8')[1] : null;
     const probe = n === 4 ? `elevation ${said}` : n === 6 ? `grid ${said}` : said;
-    const hit = typed && new RegExp(typed.source).exec(probe);
+    const hit = typed && [...probe.matchAll(new RegExp(typed.source, 'g'))].pop();  // a correction in the line: the last value wins
     let value = tidy(said);
     if (/^(n\/a|not applicable)\b/i.test(value)) value = 'N/A';
     else if (hit && n === 4) value = `${digits(hit[1])}${hit[3] ? ` ${hit[3].toUpperCase()}` : hit[2] ? ' ft' : ''}`;
@@ -138,7 +139,7 @@ function numbered(text, five = false) {
 }
 
 function nineLine(raw) {
-  const listed = numbered(corrections(raw));
+  const listed = numbered(raw);
   if (listed) return listed;
   let text = corrections(raw).replace(/\bfriendl(?:y|ies)\b|\bmarked[\s,.]*(?:by|with)\b/g, ' ');  // the row's name, said before its value
   // after the egress, the pilot's callsign starts a readback: none of it is the brief

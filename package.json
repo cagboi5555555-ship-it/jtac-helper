@@ -1,6 +1,6 @@
 {
   "name": "jtac-helper",
-  "version": "3.4.7",
+  "version": "3.4.8",
   "description": "Kneeboard for JTAC briefs: check-in, situation update, 9-line, 5-line, HLZ briefs, FRP, call for fire, MEDEVAC, and your own",
   "main": "electron/main.js",
   "private": true,
