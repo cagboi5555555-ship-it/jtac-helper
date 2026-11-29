@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { TYPES: BRIEF_IDS, DEFAULT_TYPE } = require('./workspace');
 
-const KEY = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:F(?:[1-9]|1[0-9]|2[0-4])|[A-Z0-9]|num[0-9]|num(?:add|sub|mult|div|dec)|Space|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|[`=[\];',./\\-])$|^(?:Middle|Mouse4|Mouse5)$/;
+// a global shortcut takes its key from every app, so keys games and typing use (letters, digits, space, arrows, symbols) need Ctrl or Alt
+const KEY = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:F(?:[1-9]|1[0-9]|2[0-4])|num[0-9]|num(?:add|sub|mult|div|dec)|Insert|Home|End|PageUp|PageDown)$|^(?:Ctrl|Alt)\+(?:(?:Ctrl|Alt|Shift)\+){0,2}(?:[A-Z0-9]|Space|Up|Down|Left|Right|[`=[\];',./\\-])$|^(?:Middle|Mouse4|Mouse5)$/;
 const DEFAULTS = {
   version: 1,
   callsigns: { mine: '', aircraft: '' },
@@ -15,7 +16,7 @@ const DEFAULTS = {
   checkUpdates: true,
   setupDone: false,
   role: 'jtac',
-  pilot: { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, engine: 'auto', keepClips: true, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '' },
+  pilot: { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, keepClips: true, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '' },
   smart: { enabled: false, airframeInCallsign: true, ordnance: ['Hydra 70', '30 mm M230', 'AGM-114'],
     capabilities: ['Laser', 'IR pointer', 'FLIR'], roster: {} }
 };
@@ -101,7 +102,7 @@ class Config {
     d.pilot = { jtacs: words(p.jtacs, 10).map((v) => v.toUpperCase()), pill: p.pill !== false,
       pillAt: ['left', 'center', 'right'].includes(p.pillAt) ? p.pillAt : 'right', alwaysListen: p.alwaysListen === true,
       onlyMine: p.onlyMine !== false, bufferSec: [10, 15, 30, 60].includes(p.bufferSec) ? p.bufferSec : 15,
-      engine: ['auto', 'light', 'strong'].includes(p.engine) ? p.engine : 'auto', keepClips: p.keepClips !== false,
+      keepClips: p.keepClips !== false,
       recordingsDir: typeof p.recordingsDir === 'string' && p.recordingsDir.length < 500 ? p.recordingsDir : '',
       audioApp: typeof p.audioApp === 'string' && /^[\w .()+-]{1,80}\.exe$/i.test(p.audioApp) ? p.audioApp : '',
       keys: Object.fromEntries(['record', 'pick1', 'pick2'].map((k) => [k, KEY.test(p.keys?.[k]) ? p.keys[k] : ''])) };

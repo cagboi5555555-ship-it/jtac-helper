@@ -246,7 +246,7 @@
     $('heard-toggle').hidden = !l.heard; $('heard').textContent = l.heard || '';
     document.querySelectorAll('.field').forEach(el => el.classList.toggle('unsure', l.unsure.includes(el.dataset.key)));
     clearInterval(listenTimer);
-    const tick = () => { const s = Math.floor((Date.now() - l.startedAt) / 1000); $('listen-state').textContent = l.recording ? `Recording ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Ready'; };
+    const tick = () => { const s = Math.floor((Date.now() - l.startedAt) / 1000); $('listen-state').textContent = l.recording ? `Recording ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : l.note || 'Ready'; };
     tick(); if (l.recording) listenTimer = setInterval(tick, 500);
   }
   // one 9-line with several targets: rows said once stay single rows, rows that differ get a column per target
@@ -541,7 +541,11 @@
   document.querySelectorAll('#setup-scale .pick').forEach(b => b.addEventListener('click', () => { setup.scale = Number(b.dataset.scale); document.body.style.setProperty('--text-scale', b.dataset.scale); showSetup(); }));
   document.querySelectorAll('#setup-keys .pick').forEach(b => b.addEventListener('click', () => {
     showSetup(); b.textContent = 'Press a key…'; b.setAttribute('aria-pressed', 'true');
-    captureKey(key => { if (key !== null) setup.keys[b.dataset.key] = key; showSetup(); });
+    captureKey(key => {
+      if (key === 'needs-mod') toast('Add Ctrl or Alt to that key. On its own it would stop working in the game and everywhere else.');
+      else if (key !== null) setup.keys[b.dataset.key] = key;
+      showSetup();
+    });
   }));
   $('setup-next').addEventListener('click', () => { if (setup.step === setupSteps().length - 1) finishSetup(); else { setup.step += 1; showSetup(); } });
   $('setup-back').addEventListener('click', () => { setup.step = Math.max(0, setup.step - 1); showSetup(); });

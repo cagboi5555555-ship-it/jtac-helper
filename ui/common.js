@@ -35,6 +35,7 @@ window.UI = (() => {
   }
   document.querySelectorAll('[data-window]').forEach(b=>b.addEventListener('click',()=>host('window',b.dataset.window)));
   decorate();
+  // 'needs-mod': a plain letter, digit, space, arrow or symbol, which is only allowed with Ctrl or Alt
   // the next key press as an Electron accelerator ("Ctrl+F9"); '' clears (Backspace, Delete), null cancels (Escape)
   // also a mouse button: middle, back (Mouse4) or forward (Mouse5); a left click cancels
   const CODES = { NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult', NumpadDivide: 'numdiv', NumpadDecimal: 'numdec',
@@ -51,7 +52,10 @@ window.UI = (() => {
       if (['Backspace', 'Delete'].includes(event.key)) return finish('');
       const c = event.code;
       const name = /^F\d{1,2}$/.test(c) ? c : /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^Numpad\d$/.test(c) ? `num${c.slice(6)}` : CODES[c];
-      if (name) finish([event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('+'));
+      if (!name) return;
+      // games and typing need these keys; taken globally they would stop working everywhere
+      if (!/^(?:F\d+|num\w+|Insert|Home|End|PageUp|PageDown)$/.test(name) && !event.ctrlKey && !event.altKey) return finish('needs-mod');
+      finish([event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('+'));
     };
     const mouse = event => {
       event.preventDefault(); event.stopPropagation();

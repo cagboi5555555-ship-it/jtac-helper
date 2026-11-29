@@ -232,13 +232,14 @@ function speechPrompt() {
 }
 
 function speechConfig() {
-  if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, engine: cfg.data.pilot.engine, app: cfg.data.pilot.audioApp, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
+  if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, app: cfg.data.pilot.audioApp, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
 }
 
 function onSpeech(msg) {
   if (msg.event === 'ready') { speechConfig(); speech?.send({ cmd: 'warm' }); hostLog(`speech ready: ${msg.device}`); return; }
   if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || ''); return; }
   if (msg.event === 'apps') { toBoard('setApps', msg.apps || []); return; }
+  if (msg.event === 'device') { hostLog(`speech device: ${msg.device}`); return; }
   if (msg.event === 'source') { listening.source = { app: msg.app || '', live: !!msg.live }; toBoard('setSource', listening.source); return; }
   if (msg.event === 'button') { if (msg.action === 'record') HOST.listen('toggle'); else if (msg.action === 'pick1' || msg.action === 'pick2') HOST.listen('pick', msg.action === 'pick1' ? 0 : 1); return; }
   if (msg.event === 'file' || (msg.event === 'error' && msg.reason === 'file')) {
@@ -246,7 +247,11 @@ function onSpeech(msg) {
     toBoard('setStatus', msg.event === 'file' ? `${path.basename(msg.path || '')} is ready to review.` : `Could not read ${path.basename(msg.path || '')}. Is it a WAV file?`);
     return;
   }
-  if (msg.event === 'model') { if (listening.working) listening.note = msg.state === 'loading' ? 'Loading the speech model…' : 'Working it out…'; }
+  if (msg.event === 'model') {
+    if (msg.state === 'downloading') { listening.note = `Downloading the speech model (${msg.size}, only once)…`; hostLog(`speech model download: ${msg.name}`); }
+    else if (listening.working) listening.note = msg.state === 'loading' ? 'Loading the speech model…' : 'Working it out…';
+    else if (msg.state === 'ready' && /^Downloading/.test(listening.note)) listening.note = 'Speech ready';
+  }
   else if (msg.event === 'error') {
     hostLog(`speech error: ${msg.reason} ${msg.detail || ''}`);
     if (msg.reason === 'model' && !listening.working) return;
@@ -269,6 +274,8 @@ function heardDone(heard) {
   const made = listenLib.fill(workspace, board, result, listening.jtac, hhmm());
   for (const m of made) listening.unsure[m.id] = m.unsure;
   listening.questions = made.flatMap((m) => Object.entries(m.options).map(([key, options]) => ({ id: m.id, key, options })));
+  const asked = listening.questions;
+  if (asked.length) setTimeout(() => { if (listening.questions === asked) { listening.questions = []; pushListen(); } }, 60000).unref();
   listening.note = made.length ? `Filled ${made.length} card${made.length > 1 ? 's' : ''}` : heard ? 'Nothing I could place' : 'Heard nothing';
   listening.heard = heard;
   listening.label = '';
@@ -776,7 +783,7 @@ const HOST = {
     if (typeof view.checkUpdates === 'boolean') incoming.checkUpdates = view.checkUpdates;
     if (view.setupDone === true) incoming.setupDone = true;
     if (view.pilot && typeof view.pilot === 'object' && !Array.isArray(view.pilot)) {
-      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'engine', 'keepClips', 'recordingsDir', 'keys', 'audioApp']
+      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'keepClips', 'recordingsDir', 'keys', 'audioApp']
         .filter((k) => Object.hasOwn(view.pilot, k)).map((k) => [k, view.pilot[k]]));
     }
     if (view.smart && typeof view.smart === 'object') {

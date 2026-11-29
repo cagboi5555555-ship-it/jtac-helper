@@ -91,12 +91,14 @@ for (const id of require('../workspace').TYPES) {
   assert.deepStrictEqual(p.data.pilot.jtacs, ['NARCO', '7', 'X'.repeat(40)], 'JTAC callsigns are cleaned');
   p.data.pilot = { pill: 'no', pillAt: 'middle', alwaysListen: 1, bufferSec: 4, engine: 'turbo', keepClips: false };
   p.validate();
-  assert.deepStrictEqual(p.data.pilot, { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, engine: 'auto', keepClips: false, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '' },
+  assert.deepStrictEqual(p.data.pilot, { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, keepClips: false, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '' },
     'bad pilot settings fall back to safe defaults');
   p.data.pilot = { keys: { record: 'Mouse4', pick1: 'Ctrl+Shift+num5', pick2: 'Mouse9' } }; p.validate();
   assert.deepStrictEqual(p.data.pilot.keys, { record: 'Mouse4', pick1: 'Ctrl+Shift+num5', pick2: '' }, 'mouse buttons and combinations are kept, made-up ones dropped');
-  p.data.pilot = { keys: { record: 'Alt+PageDown', pick1: '/', pick2: 'Ctrl+Mouse4' } }; p.validate();
-  assert.deepStrictEqual(p.data.pilot.keys, { record: 'Alt+PageDown', pick1: '/', pick2: '' }, 'a mouse button takes no modifier');
+  p.data.pilot = { keys: { record: 'Alt+PageDown', pick1: 'Alt+/', pick2: 'Ctrl+Mouse4' } }; p.validate();
+  assert.deepStrictEqual(p.data.pilot.keys, { record: 'Alt+PageDown', pick1: 'Alt+/', pick2: '' }, 'a mouse button takes no modifier');
+  p.data.pilot = { keys: { record: 'W', pick1: 'Space', pick2: 'Shift+Up' } }; p.validate();
+  assert.deepStrictEqual(p.data.pilot.keys, { record: '', pick1: '', pick2: '' }, 'game and typing keys need Ctrl or Alt, or they would be taken from every app');
   p.data.pilot = { audioApp: 'ts3client_win64.exe' }; p.validate();
   assert.strictEqual(p.data.pilot.audioApp, 'ts3client_win64.exe', 'an app to listen to');
   p.data.pilot = { audioApp: '..\\evil.bat' }; p.validate();

@@ -77,6 +77,10 @@ async function runPilot(api, board) {
   await page(board, "new Promise(r => setTimeout(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', code: 'Numpad5', ctrlKey: true })); r(true); }, 50))");
   await eventually(() => api.config().pilot.keys.pick1 === 'Ctrl+num5', 'a key combination can be a pick key');
   assert.strictEqual(await page(board, "document.querySelector('#pilot-keys [data-key=record]').textContent"), 'Record · Mouse4');
+  await page(board, "document.querySelector('#pilot-keys [data-key=pick2]').click(); true");
+  await page(board, "new Promise(r => setTimeout(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' })); r(true); }, 50))");
+  await eventually(() => page(board, "document.querySelector('#toast').textContent.startsWith('Add Ctrl or Alt')"), 'a plain game key is refused');
+  assert.strictEqual(api.config().pilot.keys.pick2, '', 'and not saved');
   api.host.saveConfig({ pilot: { keys: { record: '', pick1: '', pick2: '' } } });
   await page(board, "document.querySelector('[data-page=app]').click(); true");
   await screenshot(board, 'settings-app.png');

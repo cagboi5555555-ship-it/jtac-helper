@@ -100,14 +100,47 @@ class Capture:
                 self.chunks.popleft()
 
     def start(self):
+        self.follow_default()
         with self.lock:
             self.started = time.monotonic() - self.buffer_sec
+
+    def follow_default(self):
+        import pyaudiowpatch as pyaudio
+        pa = pyaudio.PyAudio()  # a fresh one: the old one does not see devices added since
+        try:
+            dev = pa.get_default_wasapi_loopback()
+        except Exception:
+            pa.terminate(); return
+        if dev['name'] == self.name:
+            pa.terminate(); return
+        try:
+            self.stream.stop_stream(); self.stream.close()
+        except Exception:
+            pass
+        with self.lock:
+            self.chunks.clear()
+        self.pa, self.rate, self.channels, self.name = pa, int(dev['defaultSampleRate']), dev['maxInputChannels'], dev['name']
+        self.stream = pa.open(format=pyaudio.paInt16, channels=self.channels, rate=self.rate, input=True,
+                              input_device_index=dev['index'], frames_per_buffer=1024, stream_callback=self.everything)
+        if self.helper:
+            self.helper.kill(); self.helper = None  # restarted by watch() in the new format
+        say(event='device', device=self.name)
 
     def stop(self):
         with self.lock:
             data = b''.join(c for _t, c in self.chunks)
             self.started = None
         return data
+
+
+def memory_gb():
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong), ('total', ctypes.c_ulonglong), ('free', ctypes.c_ulonglong),
+                    ('pt', ctypes.c_ulonglong), ('pf', ctypes.c_ulonglong), ('vt', ctypes.c_ulonglong), ('vf', ctypes.c_ulonglong), ('ve', ctypes.c_ulonglong)]
+    s = Status(); s.length = ctypes.sizeof(Status)
+    return s.total / 2 ** 30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)) else 0
 
 
 def unloop(words):
@@ -134,26 +167,34 @@ def cuda_libs():
 
 class Ear:
     def __init__(self):
-        self.model, self.key, self.lock = None, None, threading.Lock()
+        self.model, self.key, self.lock, self.slow = None, None, threading.Lock(), False
 
-    def load(self, engine, models):
+    def load(self, models):
         with self.lock:
-            return self._load(engine, models)
+            return self._load(models)
 
-    def warm(self, engine, models):
+    def warm(self, models):
         try:
-            self.load(engine, models)
+            self.load(models)
         except Exception as e:
             say(event='error', reason='model', detail=str(e))
 
-    def _load(self, engine, models):
+    def _load(self, models):
         import ctranslate2
         from faster_whisper import WhisperModel
         gpu = ctranslate2.get_cuda_device_count() > 0 and cuda_libs()
-        name = 'small.en' if engine == 'light' else 'large-v3-turbo'
-        device = 'cuda' if gpu and engine != 'light' else 'cpu'
+        # picked for the PC: the best model on a graphics card or a strong processor, the small one where it would be slow
+        # the big model needs ~2 GB on top of the game: below 16 GB of memory it can make the whole PC swap and freeze
+        strong = gpu or ((os.cpu_count() or 4) >= 8 and memory_gb() >= 16 and not self.slow)
+        name = 'large-v3-turbo' if strong else 'small.en'
+        device = 'cuda' if gpu else 'cpu'
         key = (name, device)
         if key != self.key:
+            from faster_whisper.utils import download_model
+            try:
+                download_model(name, local_files_only=True, cache_dir=models or None)
+            except Exception:
+                say(event='model', state='downloading', name=name, size='1.6 GB' if strong else '0.5 GB')
             say(event='model', state='loading', name=name, device=device)
             try:
                 self.model = WhisperModel(name, device=device, compute_type='float16' if device == 'cuda' else 'int8', download_root=models or None,
@@ -174,7 +215,8 @@ class Ear:
             return '', [], len(samples) / rate  # silence: Whisper would invent words ("We'll be right back.")
         idx = np.arange(0, max(len(samples) - 1, 0), rate / 16000)
         clip = np.interp(idx, np.arange(len(samples)), samples).astype(np.float32)
-        model = self.load(cfg.get('engine', 'auto'), cfg.get('models', ''))
+        model = self.load(cfg.get('models', ''))
+        began = time.monotonic()
         # no VAD: it cut real briefs down to one line (clip 16:58); the parser drops Whisper's made-up endings
         segments, _ = model.transcribe(clip, language='en', initial_prompt=cfg.get('prompt') or None, vad_filter=False, word_timestamps=True,
                                        temperature=0.0)  # no retries: retrying a loop took 262 s on an 82 s brief; loops are filtered below
@@ -186,7 +228,11 @@ class Ear:
             # a looping segment ("Final attack heading 1-8-0." x20) compresses far better than speech (13 against ~1.4):
             # keep it up to the first sentence it repeats
             words += unloop(ws) if s.compression_ratio > 2.4 else ws
-        return ' '.join(w['w'] for w in words), words, len(clip) / 16000
+        seconds = len(clip) / 16000
+        # slower than 60 % of the brief's own length on the processor: use the small model from now on
+        if self.key == ('large-v3-turbo', 'cpu') and time.monotonic() - began > 0.6 * seconds and seconds > 5:
+            self.slow = True
+        return ' '.join(w['w'] for w in words), words, seconds
 
 
 def save_clip(path, pcm, rate, channels, heard, words, seconds):
@@ -262,7 +308,7 @@ def main():
             continue
         cmd = msg.get('cmd')
         if cmd == 'config':
-            cfg.update({k: msg[k] for k in ('engine', 'models', 'prompt') if k in msg})
+            cfg.update({k: msg[k] for k in ('models', 'prompt') if k in msg})
             if isinstance(msg.get('app'), str):
                 cap.pick(msg['app'])
             if isinstance(msg.get('bufferSec'), (int, float)):
@@ -278,7 +324,7 @@ def main():
         elif cmd == 'file':
             threading.Thread(target=transcribe_file, args=(ear, msg.get('path', ''), cfg), daemon=True).start()
         elif cmd == 'warm':
-            threading.Thread(target=ear.warm, args=(cfg.get('engine', 'auto'), cfg.get('models', '')), daemon=True).start()
+            threading.Thread(target=ear.warm, args=(cfg.get('models', ''),), daemon=True).start()
         elif cmd == 'quit':
             break
 

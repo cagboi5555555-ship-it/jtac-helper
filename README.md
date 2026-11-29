@@ -75,7 +75,7 @@ Settings → **I am the: Pilot**. Add your callsign and the JTACs who call you i
 
 - **Mission identity:** JTAC or Pilot, your callsign, the JTACs who call you in.
 - **Smart check-in** (experimental).
-- **Pilot:** show or hide the pill, and where it sits (top left / centre / right). Speech: audio kept before you press (so Record can come after the brief starts), speech engine, keep recordings. Always listening and only my briefs are saved for later.
+- **Pilot:** show or hide the pill, and where it sits (top left / centre / right). Speech: audio kept before you press (so Record can come after the brief starts), keep recordings. The speech model is picked for your PC by itself. Always listening and only my briefs are saved for later.
 - **App:** text size, start with Windows, check for updates on start, **Check now**, **Open data folder** (for backups).
 
 ## Your data
