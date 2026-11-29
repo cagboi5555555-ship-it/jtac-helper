@@ -70,6 +70,14 @@ async function runPilot(api, board) {
   assert.strictEqual(await page(board, "!document.querySelector('#page-pilot').hidden && !document.querySelector('#nav-pilot').hidden"), true, 'pilot settings show in pilot mode');
   await page(board, "document.querySelector('#pilot-pill-at [data-value=center]').click(); document.querySelector('#pilot-always').click(); document.querySelector('#pilot-buffer [data-value=\"30\"]').click(); document.querySelector('#text-scale [data-value=\"1.2\"]').click(); document.querySelector('#start-windows').click(); true");
   await eventually(() => { const c = api.config(); return c.pilot.pillAt === 'center' && c.pilot.alwaysListen && c.pilot.bufferSec === 30 && c.kneeboard.presentation.textScale === 1.2 && c.startWithWindows; }, 'pilot, speech and app settings are saved');
+  await page(board, "document.querySelector('#pilot-keys [data-key=record]').click(); true");
+  await page(board, "new Promise(r => setTimeout(() => { window.dispatchEvent(new MouseEvent('mousedown', { button: 3 })); r(true); }, 50))");
+  await eventually(() => api.config().pilot.keys.record === 'Mouse4', 'a mouse side button can be the Record key');
+  await page(board, "document.querySelector('#pilot-keys [data-key=pick1]').click(); true");
+  await page(board, "new Promise(r => setTimeout(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', code: 'Numpad5', ctrlKey: true })); r(true); }, 50))");
+  await eventually(() => api.config().pilot.keys.pick1 === 'Ctrl+num5', 'a key combination can be a pick key');
+  assert.strictEqual(await page(board, "document.querySelector('#pilot-keys [data-key=record]').textContent"), 'Record · Mouse4');
+  api.host.saveConfig({ pilot: { keys: { record: '', pick1: '', pick2: '' } } });
   await page(board, "document.querySelector('[data-page=app]').click(); true");
   await screenshot(board, 'settings-app.png');
   await page(board, "document.querySelector('[data-page=pilot]').click(); true");

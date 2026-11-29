@@ -151,6 +151,25 @@ def transcribe_file(ear, path, cfg):
         say(event='error', reason='file', detail=str(e), path=path)
 
 
+class Buttons:
+    # mouse buttons bound in the app (Middle, Mouse4, Mouse5): a press is reported, never blocked from the game
+    def __init__(self):
+        self.map, self.listener = {}, None
+
+    def update(self, new, clear=False):
+        self.map = dict(new)
+        if self.map and not self.listener:
+            from pynput import mouse
+            names = {mouse.Button.middle: 'Middle', mouse.Button.x1: 'Mouse4', mouse.Button.x2: 'Mouse5'}
+
+            def click(_x, _y, button, pressed):
+                action = self.map.get(names.get(button))
+                if pressed and action:
+                    say(event='button', action=action)
+            self.listener = mouse.Listener(on_click=click, daemon=True)
+            self.listener.start()
+
+
 def main():
     cfg, ear = {}, Ear()
     try:
@@ -159,6 +178,7 @@ def main():
         say(event='error', reason='no_audio', detail=str(e)); return
     say(event='ready', device=cap.name)
     busy = threading.Lock()
+    buttons = Buttons()
 
     def finish(save):
         with busy:
@@ -188,6 +208,8 @@ def main():
             cap.start(); say(event='recording')
         elif cmd == 'stop':
             threading.Thread(target=finish, args=(msg.get('save') or '',), daemon=True).start()
+        elif cmd == 'buttons':
+            buttons.update(msg.get('map') or {}, clear=True)
         elif cmd == 'file':
             threading.Thread(target=transcribe_file, args=(ear, msg.get('path', ''), cfg), daemon=True).start()
         elif cmd == 'warm':

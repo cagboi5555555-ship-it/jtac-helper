@@ -205,9 +205,16 @@ function registerKeys() {
   globalShortcut.unregisterAll();
   if (!pilotOn()) return;
   const keys = cfg.data.pilot.keys;
-  const bind = (key, fn) => { if (key) try { globalShortcut.register(key, fn); } catch { /* taken by another app */ } };
-  bind(keys.record, () => HOST.listen('toggle'));
-  if (listening.questions.length) { bind(keys.pick1, () => HOST.listen('pick', 0)); bind(keys.pick2, () => HOST.listen('pick', 1)); }
+  const buttons = {};
+  // mouse buttons are not shortcuts to Windows: the speech sidecar watches them and reports a press
+  const bind = (key, action) => {
+    if (!key) return;
+    if (/^(?:Middle|Mouse[45])$/.test(key)) { buttons[key] = action; return; }
+    try { globalShortcut.register(key, () => onSpeech({ event: 'button', action })); } catch { /* taken by another app */ }
+  };
+  bind(keys.record, 'record');
+  if (listening.questions.length) { bind(keys.pick1, 'pick1'); bind(keys.pick2, 'pick2'); }
+  if (speech) speech.send({ cmd: 'buttons', map: buttons });
 }
 
 function pushListen() {
@@ -231,6 +238,7 @@ function speechConfig() {
 function onSpeech(msg) {
   if (msg.event === 'ready') { speechConfig(); speech?.send({ cmd: 'warm' }); hostLog(`speech ready: ${msg.device}`); return; }
   if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || ''); return; }
+  if (msg.event === 'button') { if (msg.action === 'record') HOST.listen('toggle'); else if (msg.action === 'pick1' || msg.action === 'pick2') HOST.listen('pick', msg.action === 'pick1' ? 0 : 1); return; }
   if (msg.event === 'file' || (msg.event === 'error' && msg.reason === 'file')) {
     toBoard('setRecordings', listRecordings(), recordingsDir());
     toBoard('setStatus', msg.event === 'file' ? `${path.basename(msg.path || '')} is ready to review.` : `Could not read ${path.basename(msg.path || '')}. Is it a WAV file?`);

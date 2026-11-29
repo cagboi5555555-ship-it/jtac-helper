@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { TYPES: BRIEF_IDS, DEFAULT_TYPE } = require('./workspace');
 
-const KEY = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:F(?:[1-9]|1[0-9]|2[0-4])|[A-Z0-9]|num[0-9])$/;
+const KEY = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:F(?:[1-9]|1[0-9]|2[0-4])|[A-Z0-9]|num[0-9]|num(?:add|sub|mult|div|dec)|Space|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|[`=[\];',./\\-])$|^(?:Middle|Mouse4|Mouse5)$/;
 const DEFAULTS = {
   version: 1,
   callsigns: { mine: '', aircraft: '' },

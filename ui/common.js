@@ -36,15 +36,29 @@ window.UI = (() => {
   document.querySelectorAll('[data-window]').forEach(b=>b.addEventListener('click',()=>host('window',b.dataset.window)));
   decorate();
   // the next key press as an Electron accelerator ("Ctrl+F9"); '' clears (Backspace, Delete), null cancels (Escape)
+  // also a mouse button: middle, back (Mouse4) or forward (Mouse5); a left click cancels
+  const CODES = { NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult', NumpadDivide: 'numdiv', NumpadDecimal: 'numdec',
+    Space: 'Space', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', ArrowUp: 'Up', ArrowDown: 'Down',
+    ArrowLeft: 'Left', ArrowRight: 'Right', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+    Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
+  const BUTTONS = { 1: 'Middle', 3: 'Mouse4', 4: 'Mouse5' };
   function captureKey(done) {
-    const take = event => {
+    const finish = value => { window.removeEventListener('keydown', key, true); window.removeEventListener('mousedown', mouse, true); done(value); };
+    const key = event => {
       if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
-      event.preventDefault(); event.stopPropagation(); window.removeEventListener('keydown', take, true);
-      if (event.key === 'Escape') return done(null);
-      const name = /^F\d{1,2}$/.test(event.key) ? event.key : /^[a-z0-9]$/i.test(event.key) ? event.key.toUpperCase() : '';
-      done(name ? [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('+') : '');
+      event.preventDefault(); event.stopPropagation();
+      if (event.key === 'Escape') return finish(null);
+      if (['Backspace', 'Delete'].includes(event.key)) return finish('');
+      const c = event.code;
+      const name = /^F\d{1,2}$/.test(c) ? c : /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^Numpad\d$/.test(c) ? `num${c.slice(6)}` : CODES[c];
+      if (name) finish([event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('+'));
     };
-    window.addEventListener('keydown', take, true);
+    const mouse = event => {
+      event.preventDefault(); event.stopPropagation();
+      finish(BUTTONS[event.button] || null);
+    };
+    window.addEventListener('keydown', key, true);
+    setTimeout(() => window.addEventListener('mousedown', mouse, true));
   }
   return {$,host,decorate,bridge,toast,captureKey};
 })();
