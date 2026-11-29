@@ -4,7 +4,7 @@ const briefs = require('../briefs');
 const w = require('../workspace');
 
 const builtinIds = [...briefs.IDS];
-assert.deepStrictEqual(builtinIds, ['checkIn', 'situation', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'frpBrief', 'callForFire', 'medevac']);
+assert.deepStrictEqual(builtinIds, ['checkIn', 'situation', 'gamePlan', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'frpBrief', 'callForFire', 'medevac']);
 
 const id = briefs.newId('Recon Brief!');
 assert.strictEqual(id, 'my-recon-brief-1');

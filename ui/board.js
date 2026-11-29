@@ -6,7 +6,7 @@
     values: new Map(), drafts: new Map(), rows: [], current: '',
     preferences: { readMode: false, sidebarCollapsed: false, textScale: 1 },
     context: { mine: '', aircraft: '' }, history: { canUndo: false, canRedo: false },
-    smart: null, at: new Map()
+    smart: null, at: new Map(), listen: null
   };
   const CAS_BRIEFS = ['ccaFiveLine', 'casNineLine'];
   const MARK_ROW = { ccaFiveLine: 'c4', casNineLine: 'n7' }, REMARKS_ROW = { ccaFiveLine: 'c5', casNineLine: 'n10' };
@@ -69,7 +69,7 @@
   }
   function textareaHeight(el) {
     el.style.height = '0px';
-    el.style.height = `${Math.max(38, el.scrollHeight)}px`;
+    el.style.height = `${Math.max(narrow() ? 0 : 38, el.scrollHeight)}px`;
   }
   function updateField(key, value) {
     const previous = state.values.get(key), next = value || '';
@@ -215,7 +215,21 @@
         restored.setSelectionRange(start, end);
       }
     }
-    updateHeader(); markCurrent(); renderSmart(); fit();
+    updateHeader(); markCurrent(); renderSmart(); renderListen(); fit();
+  }
+  let listenTimer = 0;
+  function renderListen() {
+    const l = state.listen; $('listen').hidden = !l; if (!l) { $('heard').hidden = true; clearInterval(listenTimer); return; }
+    $('record').setAttribute('aria-pressed', String(l.recording)); $('record').lastChild.textContent = l.recording ? 'Stop' : 'Record';
+    $('listen-jtac').textContent = l.jtac || '';
+    const labels = $('listen-labels'); labels.replaceChildren();
+    l.labels.forEach(name => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.textContent = name;
+      b.setAttribute('aria-pressed', String(l.label === name)); b.addEventListener('click', () => host('listen', 'label', name)); labels.appendChild(b); });
+    $('heard-toggle').hidden = !l.heard; $('heard').textContent = l.heard || '';
+    document.querySelectorAll('.field').forEach(el => el.classList.toggle('unsure', l.unsure.includes(el.dataset.key)));
+    clearInterval(listenTimer);
+    const tick = () => { const s = Math.floor((Date.now() - l.startedAt) / 1000); $('listen-state').textContent = l.recording ? `Recording ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Ready'; };
+    tick(); if (l.recording) listenTimer = setInterval(tick, 500);
   }
   function markCurrent() {
     document.querySelectorAll('.field').forEach(el => el.classList.toggle('current', el.dataset.key === state.current));
@@ -253,7 +267,8 @@
         group = groupOf(c);
         set = document.createElement('span'); set.className = 'tab-set';
         const label = document.createElement('span'); label.className = 'tab-group'; label.textContent = SHORT_GROUPS[group] || group;
-        set.appendChild(label); root.appendChild(set);
+        const head = document.createElement('span'); head.className = 'tab-head'; head.appendChild(label);
+        set.appendChild(head); root.appendChild(set); set.head = head;
       }
       const def = state.defs[c.type] || {}, n = (seen.get(c.type) || 0) + 1; seen.set(c.type, n);
       const many = state.cards.filter(o => o.type === c.type).length > 1;
@@ -262,7 +277,7 @@
       else tab.textContent = state.smart && c.type === 'checkIn' ? (c.aircraft || c.name) : `${def.short || def.title || c.name}${many ? ` ${n}` : ''}`;
       tab.setAttribute('aria-current', String(c.id === state.cardId));
       tab.addEventListener('click', () => { if (state.smart && c.blank) state.focusCallsign = true; host('selectCard', c.id); });
-      set.appendChild(tab);
+      (set.head?.childElementCount === 1 ? set.head : set).appendChild(tab);
     });
     fitSoon();
   }
@@ -323,6 +338,11 @@
   function saveContext() { host('updateCardContext', { aircraft: $('aircraft').value.trim().toUpperCase(), mine: $('controller').value.trim().toUpperCase() }); }
 
   $('new-brief').addEventListener('click', () => $('new-dialog').showModal());
+  $('record').addEventListener('click', () => host('listen', 'toggle'));
+  $('update-now').addEventListener('click', () => host('update', 'now'));
+  $('update-later').addEventListener('click', () => { $('update').hidden = true; host('update', 'later'); });
+  $('listen-jtac').addEventListener('click', () => host('listen', 'jtac'));
+  $('heard-toggle').addEventListener('click', () => { $('heard').hidden = !$('heard').hidden; });
   $('new-close').addEventListener('click', () => $('new-dialog').close());
   $('settings').addEventListener('click', () => host('openSettings'));
   $('sidebar-toggle').addEventListener('click', () => { state.preferences.sidebarCollapsed = !state.preferences.sidebarCollapsed; updateBodyClasses(); host('setViewPreferences', state.preferences); });
@@ -372,6 +392,13 @@
     setSmart(smart) { state.smart = smart || null; renderSmart(); renderCards(); },
     setViewPreferences(prefs) { state.preferences = { ...state.preferences, ...(prefs || {}) }; updateBodyClasses(); },
     setStatus(text) { if (text) toast(text); },
+    setUpdate(u) {
+      $('update').hidden = !u; if (!u) return;
+      const busy = u.state === 'downloading';
+      $('update-text').textContent = busy ? `Downloading JTAC Helper ${u.version}… ${u.percent || 0}%. It restarts by itself.` : `JTAC Helper ${u.version} is available.`;
+      $('update-now').hidden = busy; $('update-later').hidden = busy; fitSoon();
+    },
+    setListen(listen) { state.listen = listen; renderListen(); fitSoon(); },
     setLine(key, value, at) { if (at) state.at.set(key, at); updateField(key, value); },
     setHistoryState(history) { state.history = history || {}; $('undo').disabled = !state.history.canUndo; $('redo').disabled = !state.history.canRedo; },
     resetBoard() { state.values.clear(); state.drafts.clear(); state.at.clear(); state.current = ''; $('fields').replaceChildren(); },

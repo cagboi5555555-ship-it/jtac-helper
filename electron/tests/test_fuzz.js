@@ -37,7 +37,7 @@ for (let i = 0; i < 5000; i += 1) {
   const c = new Config('.');
   c.data = junk();
   c.validate();
-  assert.deepStrictEqual(Object.keys(c.data).sort(), ['callsigns', 'kneeboard', 'smart', 'startWithWindows', 'version', 'workspace']
+  assert.deepStrictEqual(Object.keys(c.data).sort(), ['callsigns', 'kneeboard', 'pilot', 'role', 'smart', 'startWithWindows', 'version', 'workspace']
     .filter((k) => k !== 'version' || 'version' in c.data).sort());
   assert.strictEqual(typeof c.data.smart.enabled, 'boolean');
 }

@@ -67,6 +67,10 @@ one. Each callsign is remembered ("Last time" fills its type, ordnance and capab
 5-line and 9-line show each CAS aircraft and its ordnance under line 1, laser codes under the mark
 line, and threats and abort codes under remarks.
 
+## Pilot mode (preview)
+
+Settings → **I am the: Pilot**. Add your callsign and the JTACs who call you in. A **Record** bar appears on the kneeboard and a small pill sits top right, on top of the game. Press Record when a brief starts and Stop when it ends; the game plan and 9-line fill in, unsure rows are marked yellow, and **What I heard** shows the transcript. Click the JTAC name to switch JTAC. *Preview: speech recognition is not wired in yet, so Stop fills a sample brief.*
+
 ## Your data
 
 Everything is in `%APPDATA%\JTAC Helper`:

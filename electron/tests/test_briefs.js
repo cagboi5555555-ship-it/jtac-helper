@@ -3,7 +3,7 @@ const assert = require('assert');
 const { BRIEFS, IDS, BUILTIN, NAMES, rowsFor } = require('../briefs');
 const { TYPES } = require('../workspace');
 
-assert.deepStrictEqual(Object.keys(BUILTIN), ['checkIn', 'situation', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'frpBrief', 'callForFire', 'medevac']);
+assert.deepStrictEqual(Object.keys(BUILTIN), ['checkIn', 'situation', 'gamePlan', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'frpBrief', 'callForFire', 'medevac']);
 assert.deepStrictEqual([...IDS], [...TYPES], 'briefs.js and workspace.js list the same briefs');
 
 const all = new Set();

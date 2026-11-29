@@ -1,12 +1,12 @@
 {
   "name": "jtac-helper",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Kneeboard for JTAC briefs: check-in, situation update, 9-line, 5-line, HLZ briefs, FRP, call for fire, MEDEVAC, and your own",
   "main": "electron/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node electron/tests/test_briefs.js && node electron/tests/test_custom_briefs.js && node electron/tests/test_board.js && node electron/tests/test_workspace.js && node electron/tests/test_config.js && node electron/tests/test_fuzz.js",
+    "test": "node electron/tests/test_briefs.js && node electron/tests/test_custom_briefs.js && node electron/tests/test_board.js && node electron/tests/test_workspace.js && node electron/tests/test_config.js && node electron/tests/test_listen.js && node electron/tests/test_fuzz.js",
     "test:acceptance": "node tests\\e2e\\run-acceptance.js"
   },
   "devDependencies": {
@@ -33,7 +33,7 @@
         "dir",
         "nsis"
       ],
-      "artifactName": "JTAC Helper Setup ${version}.${ext}",
+      "artifactName": "JTAC-Helper-Setup-${version}.${ext}",
       "icon": "build/icon.png"
     },
     "nsis": {
@@ -47,6 +47,13 @@
     "copyright": "MIT License, JTAC Helper contributors",
     "electronLanguages": [
       "en-US"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "cagboi5555555-ship-it",
+        "repo": "jtac-helper"
+      }
     ]
   },
   "author": "JTAC Helper contributors",
@@ -54,5 +61,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/cagboi5555555-ship-it/jtac-helper.git"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

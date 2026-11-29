@@ -45,7 +45,9 @@ contextBridge.exposeInMainWorld('host', {
   openSettings: () => out('openSettings'),
   window: (which) => out('window', which),
   saveConfig: (cfg) => out('saveConfig', cfg),
-  closeSettings: () => out('closeSettings')
+  closeSettings: () => out('closeSettings'),
+  listen: (action, value) => out('listen', action, value),
+  update: (answer) => out('update', answer)
 });
 
 contextBridge.exposeInMainWorld('__JTACBridge', {
@@ -60,6 +62,6 @@ ipcRenderer.on('jtac', (_event, call) => apply(call));
 
 window.addEventListener('DOMContentLoaded', () => {
   flush();
-  const page = /settings\.html$/i.test(window.location.pathname) ? 'settings' : 'kneeboard';
+  const page = (/(settings|pill)\.html$/i.exec(window.location.pathname) || [, 'kneeboard'])[1].toLowerCase();
   ipcRenderer.send('page-ready', page);
 });

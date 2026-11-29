@@ -10,6 +10,7 @@ const briefsLib = require('./briefs');
 const { BRIEFS, IDS: BRIEF_IDS, BUILTIN, rowsFor } = briefsLib;
 const windows = require('./windows');
 const { Config, writeDurable } = require('./config');
+const listenLib = require('./listen');
 
 if (process.env.JTAC_E2E_PROFILE) app.setPath('userData', process.env.JTAC_E2E_PROFILE);
 const hiddenHarness = process.env.JTAC_E2E === '1';
@@ -21,6 +22,10 @@ const BOUNDS_DEBOUNCE_MS = 400;
 let cfg = null;
 let boardWin = null;
 let boardRendererReady = false;
+let pillWin = null;
+let update = null;
+let pillReady = false;
+const listening = { recording: false, startedAt: 0, label: '', jtac: '', heard: '', unsure: {} };
 let displays = null;
 let saveTimer = null;
 let boardError = '';
@@ -171,6 +176,52 @@ function toBoard(fn, ...args) {
   }
 }
 
+const pilotOn = () => cfg.data.role === 'pilot';
+
+function listenView() {
+  if (!pilotOn()) return null;
+  const card = activeCard();
+  return { recording: listening.recording, startedAt: listening.startedAt, label: listening.label,
+    jtac: listening.jtac, jtacs: cfg.data.pilot.jtacs, me: cfg.data.callsigns.aircraft, labels: listenLib.LABELS,
+    heard: listening.heard, unsure: listening.unsure[card.id] || [] };
+}
+
+function pushListen() {
+  const view = listenView();
+  toBoard('setListen', view);
+  if (pillReady && pillWin && !pillWin.isDestroyed()) pillWin.webContents.send('jtac', { fn: 'setListen', args: [view] });
+}
+
+function applyRole() {
+  if (!listening.jtac || !cfg.data.pilot.jtacs.includes(listening.jtac)) listening.jtac = cfg.data.pilot.jtacs[0] || '';
+  if (pilotOn() && !pillWin) {
+    pillWin = windows.createPill(APP_ROOT, displays.main);
+    pillWin.webContents.on('did-start-loading', () => { pillReady = false; });
+    pillWin.on('closed', () => { pillWin = null; pillReady = false; });
+    if (!headless) pillWin.once('ready-to-show', () => pillWin.showInactive());
+  } else if (!pilotOn() && pillWin) {
+    pillWin.destroy();
+  }
+}
+
+function pushUpdate() { toBoard('setUpdate', update); }
+
+function checkForUpdate() {
+  if (!app.isPackaged || headless) return;
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.autoDownload = false;
+  autoUpdater.on('update-available', (info) => { update = { version: info.version, state: 'available' }; pushUpdate(); });
+  autoUpdater.on('download-progress', (p) => { update = { ...update, state: 'downloading', percent: Math.round(p.percent) }; pushUpdate(); });
+  autoUpdater.on('update-downloaded', () => autoUpdater.quitAndInstall(true, true));
+  autoUpdater.on('error', (err) => {
+    hostLog(`update failed: ${err.message}`);
+    if (update?.state !== 'downloading') return;
+    update = null; pushUpdate();
+    toBoard('setStatus', 'The update could not be downloaded. Try again next time the app starts.');
+  });
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+
 function pushSaveError() { toBoard('setSaveError', boardError || configError || ''); }
 
 function cardContext(card = activeCard()) {
@@ -258,6 +309,8 @@ function pushKneeboardState() {
   }
   pushHistoryState();
   pushSaveError();
+  pushListen();
+  pushUpdate();
   if (restoreWarning && boardRendererReady) {
     toBoard('setStatus', restoreWarning);
     restoreWarning = '';
@@ -444,6 +497,38 @@ const HOST = {
     boardWin.loadFile(windows.uiPath(APP_ROOT, 'settings.html'));
   },
 
+  listen(action, value) {
+    if (!pilotOn()) return { ok: false, reason: 'not_pilot' };
+    if (action === 'label') listening.label = listenLib.LABELS.includes(value) && value !== listening.label ? value : '';
+    else if (action === 'jtac') {
+      const list = cfg.data.pilot.jtacs;
+      listening.jtac = list.includes(value) ? value : list[(list.indexOf(listening.jtac) + 1) % list.length] || '';
+    } else if (action === 'toggle' && !listening.recording) {
+      Object.assign(listening, { recording: true, startedAt: Date.now() });
+    } else if (action === 'toggle') {
+      listening.recording = false;
+      const made = listenLib.fill(workspace, board, listenLib.SAMPLE, listening.jtac, hhmm());
+      for (const m of made) listening.unsure[m.id] = m.unsure;
+      listening.heard = listenLib.SAMPLE.heard;
+      listening.label = '';
+      if (made.length) workspace.mission(board).activeCardId = made[made.length - 1].id;
+      showActiveCard();
+      toBoard('setStatus', `Filled ${made.length} cards. Check the yellow rows.`);
+    } else return { ok: false, reason: 'invalid' };
+    pushListen();
+    return { ok: true };
+  },
+
+  update(answer) {
+    if (answer === 'later') update = null;
+    else if (answer === 'now' && update?.state === 'available') {
+      update = { ...update, state: 'downloading', percent: 0 };
+      require('electron-updater').autoUpdater.downloadUpdate().catch(() => {});
+    } else return { ok: false, reason: 'invalid' };
+    pushUpdate();
+    return { ok: true };
+  },
+
   closeSettings() {
     boardRendererReady = false;
     boardWin.loadFile(windows.uiPath(APP_ROOT, 'kneeboard.html'));
@@ -466,12 +551,16 @@ const HOST = {
     const incoming = {};
     if (view.callsigns && typeof view.callsigns === 'object') incoming.callsigns = view.callsigns;
     if (typeof view.startWithWindows === 'boolean') incoming.startWithWindows = view.startWithWindows;
+    if (['jtac', 'pilot'].includes(view.role)) incoming.role = view.role;
+    if (Array.isArray(view.jtacs)) incoming.pilot = { jtacs: view.jtacs };
     if (view.smart && typeof view.smart === 'object') {
       const { enabled, airframeInCallsign, ordnance, capabilities } = view.smart;
       incoming.smart = { enabled: enabled === true, airframeInCallsign: airframeInCallsign !== false, ordnance, capabilities };
     }
     cfg.patch(incoming);
     if (!cfg.lastSaveOK) return;
+    applyRole();
+    pushListen();
     app.setLoginItemSettings({ openAtLogin: !!cfg.data.startWithWindows });
     toBoard('setCardContext', cardContext());
   }
@@ -501,8 +590,10 @@ function start() {
     win.on('console-message', (_event, level, message, line, sourceId) => console.log(`[e2e] board: console[${level}] ${message} (${sourceId}:${line})`));
   }
   boardWin.webContents.on('did-start-loading', () => { boardRendererReady = false; });
+  applyRole();
 
   boardWin.once('ready-to-show', () => setTimeout(showBoard, 1500));
+  checkForUpdate();
   boardWin.on('move', persistBounds);
   boardWin.on('resize', persistBounds);
   boardWin.on('close', flushBounds);
@@ -525,11 +616,12 @@ function showBoard() {
 }
 
 ipcMain.on('page-ready', (event, page) => {
+  if (page === 'pill' && windows.trustedSender(event, pillWin, APP_ROOT, ['pill'])) { pillReady = true; pushListen(); return; }
   if (!['kneeboard', 'settings'].includes(page) || !windows.trustedSender(event, boardWin, APP_ROOT, [page])) return;
   boardRendererReady = true;
   if (page === 'settings') {
     const { roster, ...smart } = cfg.data.smart;
-    toBoard('loadConfig', { callsigns: cfg.data.callsigns, startWithWindows: cfg.data.startWithWindows, smart });
+    toBoard('loadConfig', { callsigns: cfg.data.callsigns, startWithWindows: cfg.data.startWithWindows, smart, role: cfg.data.role, jtacs: cfg.data.pilot.jtacs });
     toBoard('setVersion', 'v' + app.getVersion());
     pushSaveError();
     return;
@@ -539,7 +631,9 @@ ipcMain.on('page-ready', (event, page) => {
 });
 
 function handleHost(event, call) {
-  if (!windows.trustedSender(event, boardWin, APP_ROOT, ['kneeboard', 'settings'])) return { ok: false, reason: 'untrusted_sender' };
+  const fromPill = windows.trustedSender(event, pillWin, APP_ROOT, ['pill']);
+  if (!fromPill && !windows.trustedSender(event, boardWin, APP_ROOT, ['kneeboard', 'settings'])) return { ok: false, reason: 'untrusted_sender' };
+  if (fromPill && call?.fn !== 'listen') return { ok: false, reason: 'invalid_call' };
   if (!call || typeof call.fn !== 'string' || !Object.hasOwn(HOST, call.fn) ||
       !Array.isArray(call.args) || call.args.length > 4) return { ok: false, reason: 'invalid_call' };
   try {
@@ -593,6 +687,7 @@ if (!app.requestSingleInstanceLock()) {
       const { run } = require('../tests/e2e/electron-acceptance');
       await run({
         boardWindow: () => boardWin,
+        pillWindow: () => pillWin,
         host: HOST,
         activeCard,
         cardById,

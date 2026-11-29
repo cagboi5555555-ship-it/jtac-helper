@@ -11,6 +11,8 @@ const DEFAULTS = {
     presentation: { readMode: false, textScale: 1, sidebarCollapsed: false } },
   workspace: { activeBrief: DEFAULT_TYPE },
   startWithWindows: false,
+  role: 'jtac',
+  pilot: { jtacs: [] },
   smart: { enabled: false, airframeInCallsign: true, ordnance: ['Hydra 70', '30 mm M230', 'AGM-114'],
     capabilities: ['Laser', 'IR pointer', 'FLIR'], roster: {} }
 };
@@ -89,6 +91,8 @@ class Config {
     d.callsigns.aircraft = (String(d.callsigns.aircraft ?? '').trim()
       || DEFAULTS.callsigns.aircraft).slice(0, 40);
     d.startWithWindows = d.startWithWindows === true;
+    d.role = d.role === 'pilot' ? 'pilot' : 'jtac';
+    d.pilot = { jtacs: words(isObject(d.pilot) ? d.pilot.jtacs : [], 10).map((v) => v.toUpperCase()) };
     const presentation = isObject(d.kneeboard.presentation) ? d.kneeboard.presentation : {};
     d.kneeboard.presentation = {
       readMode: presentation.readMode === true,

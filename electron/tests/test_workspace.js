@@ -5,7 +5,7 @@ const { rowsFor } = require('../briefs');
 const valid = (type, key) => rowsFor(type).some((r) => r.key === key);
 
 const store = w.fresh();
-assert.deepStrictEqual(w.TYPES, ['checkIn', 'situation', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'frpBrief', 'callForFire', 'medevac']);
+assert.deepStrictEqual(w.TYPES, ['checkIn', 'situation', 'gamePlan', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'frpBrief', 'callForFire', 'medevac']);
 assert.deepStrictEqual(w.mission(store).cards.map((c) => c.type), w.TYPES);
 assert.strictEqual(w.card(store).type, 'checkIn');
 
@@ -26,7 +26,7 @@ assert.strictEqual(w.card(lone).type, 'checkIn');
 
 const saved = {
   version: 2, activeMissionId: 'mission-1',
-  knownTypes: ['checkIn', 'situation', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'callForFire', 'medevac'],
+  knownTypes: ['checkIn', 'situation', 'gamePlan', 'casNineLine', 'ccaFiveLine', 'lzBrief', 'lzBriefA', 'lzBriefN', 'callForFire', 'medevac'],
   missions: [{ id: 'mission-1', name: 'Current mission', activeCardId: 'nineLine-1', cards: [
     { id: 'checkIn-1', type: 'checkIn', name: 'Aircraft check-in 1', writes: [{ key: 'ci1', value: '1541' }] },
     { id: 'nineLine-1', type: 'nineLine', name: 'CAS target 1',

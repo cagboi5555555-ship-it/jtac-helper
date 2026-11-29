@@ -40,11 +40,14 @@ it overwrites files in the working directory.
   - `remember` keeps each callsign's N / O / C in `config.smart.roster` ("Last time"). `pushSmart` → `setSmart` sends the picks, CAS aircraft, laser codes, threats and abort codes; `renderSmart` puts them under the row where they are used (`MARK_ROW`, `REMARKS_ROW`), one line each.
   - Tabs and the card list are grouped (`GROUPS` in `board.js`).
 
+- **Pilot mode (`config.role` = `pilot`, JTAC by default).** Settings: role, your callsign (`callsigns.aircraft`), JTAC callsigns (`pilot.jtacs`, the first also becomes `callsigns.mine`). The kneeboard shows the pilot bar (`#listen`, `renderListen` in `board.js`) and main opens the always-on-top pill (`windows.createPill`, `ui/pill.html`), which may only call `listen` (`handleHost`). `HOST.listen(toggle | label | jtac)` keeps `listening` in main and pushes `setListen` to both. A stop runs `listen.fill`, which turns a result into cards; the speech engine is not wired in yet, so the result is `listen.SAMPLE`. Unsure rows get `.field.unsure` (caution).
+
 ## Behaviour pinned by tests
 
 - Built-in definitions, unique row keys, row labels — `test_briefs.js`.
 - Custom briefs: sanitising, key counter, reset, delete with cards — `test_custom_briefs.js`.
 - Workspace restore, add / remove / duplicate, edit, undo / redo — `test_workspace.js`, `test_board.js`.
+- Pilot mode: `test_listen.js`, role and JTAC list in `test_config.js`, the whole flow in `runPilot` (`electron-acceptance.js`).
 - Config validation; unknown settings are dropped; smart settings and roster — `test_config.js`.
 - Smart check-in: write times, CAS mark and the blank flag survive a restart, playtime end, copies never blank — `test_workspace.js`; the whole flow on and off — the smart section of `electron-acceptance.js`.
 - The whole app: typing saves on blur, undo / redo / clear, compact layout (tabs, fit, capitals, clear, free resize, compact / full size), read mode, copy, layout editor, make-your-own, delete, settings, restart persistence — `tests/e2e/electron-acceptance.js`.

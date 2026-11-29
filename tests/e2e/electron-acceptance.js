@@ -55,7 +55,49 @@ async function runRestart(api) {
   await eventually(() => page(board, "document.querySelectorAll('.field').length === 2 && document.querySelector('.field[data-key=x1] .field-input').value === 'Grid 04924'"), 'the custom brief reloads with its text');
   assert.strictEqual(api.config().callsigns.mine, 'VOODOO 2-2', 'callsigns survive a restart');
   await eventually(() => page(board, "document.body.classList.contains('narrow')"), 'the chosen view survives a restart');
-  assert.deepStrictEqual(Object.keys(api.config()).sort(), ['callsigns', 'kneeboard', 'smart', 'startWithWindows', 'version', 'workspace'], 'no voice settings are kept');
+  assert.deepStrictEqual(Object.keys(api.config()).sort(), ['callsigns', 'kneeboard', 'pilot', 'role', 'smart', 'startWithWindows', 'version', 'workspace'], 'no voice settings are kept');
+}
+
+async function runPilot(api, board) {
+  const keep = api.activeCard().id;
+  api.host.openSettings();
+  await waitForSettings(board);
+  assert.strictEqual(await page(board, "document.querySelector('#row-jtacs').hidden"), true, 'JTAC mode hides the JTAC list');
+  await page(board, `(() => { document.querySelector('[data-role=pilot]').click(); const t = document.querySelector('#jtacs'); t.value = 'voodoo 2-2\\nnarco'; t.dispatchEvent(new Event('change')); return true; })()`);
+  await eventually(() => api.config().role === 'pilot' && api.config().pilot.jtacs.join() === 'VOODOO 2-2,NARCO', 'pilot role and JTAC list are saved');
+  assert.strictEqual(await page(board, "document.querySelector('#aircraft-label').textContent"), 'Your callsign', 'pilot mode relabels the aircraft callsign');
+  await screenshot(board, 'settings-pilot.png');
+  api.host.closeSettings();
+  await waitForKneeboard(board);
+  await eventually(() => page(board, "!document.querySelector('#listen').hidden && document.querySelector('#listen-jtac').textContent === 'VOODOO 2-2'"), 'the pilot bar shows with the first JTAC');
+  const pill = await eventually(() => api.pillWindow(), 'pilot mode opens the pill');
+  await eventually(() => page(pill, "document.readyState === 'complete' && document.querySelector('#record').textContent === 'Record'"), 'pill renderer');
+  await page(pill, "document.querySelector('#jtac').click(); true");
+  await eventually(() => page(board, "document.querySelector('#listen-jtac').textContent === 'NARCO'"), 'the pill switches JTAC');
+  await page(board, "document.querySelector('#record').click(); true");
+  await eventually(() => page(pill, "document.querySelector('#record').textContent === 'Stop' && document.querySelector('.pill.recording')"), 'Record on the board starts the pill too');
+  await page(board, "[...document.querySelectorAll('#listen-labels .pick')].find(b => b.textContent === '9-line').click(); true");
+  await eventually(() => page(pill, "document.querySelector('#state').textContent.endsWith('9-line')"), 'the label shows on the pill');
+  await screenshot(pill, 'pill-recording.png');
+  const before = api.activeCard().writes.length;
+  await page(pill, "window.host.editLine && window.host.editLine('ci1', 'FROM PILL'); true");
+  await wait(200);
+  assert.strictEqual(api.activeCard().writes.length, before, 'the pill cannot change cards');
+  await page(pill, "document.querySelector('#record').click(); true");
+  await eventually(() => api.activeCard().type === 'casNineLine' && workspace.valueOf(api.activeCard(), 'n6') === 'Grid VC 150 141', 'stopping fills the 9-line and opens it');
+  assert.ok(api.activeCard().name.startsWith('NARCO 9-line'), 'the card is named after the JTAC');
+  const plan = workspace.mission(api.workspace()).cards.find((c) => c.type === 'gamePlan' && c.name.startsWith('NARCO'));
+  assert.strictEqual(workspace.valueOf(plan, 'gp1'), 'Type 2', 'and the game plan');
+  await eventually(() => page(board, "document.querySelector('.field[data-key=n9]').classList.contains('unsure') && !document.querySelector('#heard-toggle').hidden"), 'unsure rows are marked and the transcript is offered');
+  await page(board, "document.querySelector('#heard-toggle').click(); true");
+  await screenshot(board, 'pilot-nine-line.png');
+  board.setSize(480, 1000);
+  await eventually(() => page(board, "document.body.classList.contains('narrow')"), 'compact pilot view');
+  await screenshot(board, 'pilot-narrow.png');
+  board.setSize(1280, 720);
+  api.host.saveConfig({ role: 'jtac' });
+  await eventually(() => !api.pillWindow() && page(board, "document.querySelector('#listen').hidden"), 'JTAC mode closes the pill and hides the bar');
+  api.host.selectCard(keep);
 }
 
 const fits = (board) => page(board, "(() => { const c = document.querySelector('#canvas'); return c.scrollHeight <= c.clientHeight + 1; })()");
@@ -291,6 +333,13 @@ async function run(api) {
   await makeRecon(board);
   await eventually(() => api.activeCard().type.startsWith('my-recon-report'), 'a custom brief is left for the restart check');
   assert.strictEqual(api.host.editLine('x1', 'Grid 04924', api.activeCard().id).ok, true);
+  await runPilot(api, board);
+  await page(board, "window.JTAC.setUpdate({ version: '9.9.9', state: 'available' }); true");
+  assert.strictEqual(await page(board, "!document.querySelector('#update').hidden && document.querySelector('#update-text').textContent"), 'JTAC Helper 9.9.9 is available.', 'a new version is offered');
+  await screenshot(board, 'update-offer.png');
+  await page(board, "document.querySelector('#update-later').click(); true");
+  assert.strictEqual(await page(board, "document.querySelector('#update').hidden"), true, 'Later hides the offer');
+  assert.strictEqual(api.host.update('now').ok, false, 'nothing to download without an offer');
   api.host.window('compact');
   await eventually(() => api.config().kneeboard.bounds && api.config().kneeboard.bounds.width <= 480, 'compact size is saved');
 }

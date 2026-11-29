@@ -82,4 +82,15 @@ for (const id of require('../workspace').TYPES) {
   assert.strictEqual(s.data.smart.airframeInCallsign, true);
 }
 
+{
+  const p = fresh();
+  assert.strictEqual(p.data.role, 'jtac', 'everyone starts as a JTAC');
+  p.data.role = 'pilot'; p.data.pilot = { jtacs: [' narco ', '', 7, 'x'.repeat(60)] };
+  p.validate();
+  assert.strictEqual(p.data.role, 'pilot');
+  assert.deepStrictEqual(p.data.pilot.jtacs, ['NARCO', '7', 'X'.repeat(40)], 'JTAC callsigns are cleaned');
+  p.data.role = 'admin'; p.validate();
+  assert.strictEqual(p.data.role, 'jtac', 'an unknown role falls back to JTAC');
+}
+
 console.log('config validation passed');

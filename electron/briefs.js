@@ -30,6 +30,19 @@ const BUILTIN = {
       row('sit7', 'R', 'Remarks & restrictions', 'Ordnance restrictions, your capabilities, calls required')
     ]
   },
+  gamePlan: {
+    id: 'gamePlan', short: 'Game plan', title: 'Game plan', group: 'Close air support',
+    description: 'Type of control and method of attack, sent before the 9-line or 5-line',
+    hail: '{aircraft}, {controller}, advise ready for game plan.',
+    rows: [
+      row('gp1', '1', 'Type of control', 'Type 1 · Type 2 · Type 3'),
+      row('gp2', '2', 'Method of attack', 'Bomb on target (BOT) · bomb on coordinate (BOC)'),
+      row('gp3', '3', 'Ordnance / effects', 'Weapons, fuze, profile; e.g. guns, high angle'),
+      row('gp4', '4', 'Interval / sequence', 'Spacing and order; e.g. 30 s, lead then -2'),
+      row('gp5', '5', 'Targets', 'How many, who hits what; e.g. 2: -1 Alpha, -2 Bravo'),
+      row('gp6', 'R', 'Intent / remarks', 'Commander’s intent, anything else')
+    ]
+  },
   casNineLine: {
     id: 'casNineLine', short: '9-line', title: 'CAS 9-line', group: 'Close air support',
     description: 'Type 1–3 attack brief for fixed- and rotary-wing CAS',
@@ -150,7 +163,7 @@ const BUILTIN = {
 };
 
 const CARD_NAMES = {
-  checkIn: 'Aircraft check-in', situation: 'Situation update', casNineLine: '9-line target', ccaFiveLine: '5-line target',
+  checkIn: 'Aircraft check-in', situation: 'Situation update', gamePlan: 'Game plan', casNineLine: '9-line target', ccaFiveLine: '5-line target',
   lzBrief: 'HLZ BRIEF M', lzBriefA: 'HLZ BRIEF A', lzBriefN: 'HLZ BRIEF N', frpBrief: 'FRP brief', callForFire: 'Call for fire', medevac: 'MEDEVAC'
 };
 const KINDS = ['text', 'number', 'location'];
