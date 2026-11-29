@@ -105,7 +105,10 @@ class Capture:
             return b''.join(c for _t, c in items), n + len(items)
 
     def start(self):
-        self.follow_default()
+        try:
+            self.follow_default()
+        except Exception as e:  # keep the device that works; never let Record crash the engine
+            say(event='device_error', detail=str(e))
         with self.lock:
             self.started = time.monotonic() - self.buffer_sec
 
@@ -118,15 +121,24 @@ class Capture:
             pa.terminate(); return
         if dev['name'] == self.name:
             pa.terminate(); return
+        rate, channels = int(dev['defaultSampleRate']), dev['maxInputChannels']
+        old, was = self.stream, (self.rate, self.channels)
+        with self.lock:  # the new device starts clean: no audio of the old format mixed in
+            self.chunks.clear()
+            self.rate, self.channels = rate, channels
         try:
-            self.stream.stop_stream(); self.stream.close()
+            self.stream = pa.open(format=pyaudio.paInt16, channels=channels, rate=rate, input=True,
+                                  input_device_index=dev['index'], frames_per_buffer=1024, stream_callback=self.everything)
+        except Exception:
+            with self.lock:
+                self.chunks.clear()
+                self.rate, self.channels = was
+            pa.terminate(); raise
+        try:
+            old.stop_stream(); old.close()
         except Exception:
             pass
-        with self.lock:
-            self.chunks.clear()
-        self.pa, self.rate, self.channels, self.name = pa, int(dev['defaultSampleRate']), dev['maxInputChannels'], dev['name']
-        self.stream = pa.open(format=pyaudio.paInt16, channels=self.channels, rate=self.rate, input=True,
-                              input_device_index=dev['index'], frames_per_buffer=1024, stream_callback=self.everything)
+        self.pa, self.name = pa, dev['name']
         if self.helper:
             self.helper.kill(); self.helper = None  # restarted by watch() in the new format
         say(event='device', device=self.name)

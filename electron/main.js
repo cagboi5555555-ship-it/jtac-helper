@@ -245,6 +245,7 @@ function onSpeech(msg) {
   if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || ''); return; }
   if (msg.event === 'apps') { toBoard('setApps', msg.apps || []); return; }
   if (msg.event === 'device') { hostLog(`speech device: ${msg.device}`); return; }
+  if (msg.event === 'device_error') { hostLog(`speech device change failed: ${msg.detail}`); return; }
   if (msg.event === 'source') { listening.source = { app: msg.app || '', live: !!msg.live }; toBoard('setSource', listening.source); return; }
   if (msg.event === 'button') {
     const now = Date.now();
