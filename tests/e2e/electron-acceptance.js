@@ -116,7 +116,7 @@ async function runPilot(api, board) {
   await page(board, "(() => { const i = document.querySelector('#plan-fields input[data-key=gp4]'); i.value = '30 s'; i.dispatchEvent(new Event('change')); return true; })()");
   await eventually(() => workspace.valueOf(api.activeCard(), 'gp4') === '30 s', 'the game plan strip saves');
   assert.ok(!workspace.mission(api.workspace()).cards.some((c) => c.type === 'gamePlan' && c.name.startsWith('NARCO')), 'no separate game plan card');
-  assert.strictEqual(await page(board, "[...document.querySelectorAll('.card-item .card-title')].some(e => e.textContent === 'Game plan 1')"), false, 'pilot mode hides empty starter cards');
+  assert.strictEqual(await page(board, "[...document.querySelectorAll('.card-item .card-title')].some(e => e.textContent === 'MEDEVAC 1' || e.textContent === 'Game plan 1')"), true, 'pilots see every brief');
   await eventually(() => page(board, "document.querySelector('.field[data-key=n5]').classList.contains('unsure') && !document.querySelector('#heard-toggle').hidden"), 'unsure rows are marked and the transcript is offered');
   await eventually(() => page(board, "document.querySelector('.field[data-key=n1]').classList.contains('fold') && document.querySelector('.field[data-key=n1] .field-number').textContent === '1–3' && document.querySelector('.field[data-key=n2]').hidden && document.querySelector('.field[data-key=n3]').hidden"), 'lines 1-3 N/A fold into one row');
   await page(board, "document.querySelector('.field[data-key=n1] .field-input').dispatchEvent(new FocusEvent('focus')); true");

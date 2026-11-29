@@ -113,4 +113,16 @@ assert.ok(!/msl|xray|overhead/i.test(rg.gp6 || ''), `the 9-line is not in the in
 assert.deepStrictEqual([rn.n1, rn.n4, rn.n6, rn.n7, rn.n8], ['From overhead', '51 MSL', 'Grid XE 229 188', 'No mark', 'North-east 500 m']);
 assert.ok(/1 by house/i.test(rn.n5), `description, got ${rn.n5}`);
 assert.ok(/^left -?hand, pullback/i.test(rn.n9), `egress, got ${rn.n9}`);
+// a friend's real Record (report 2026-11-29 21:03): both hails misheard as "gun pump", "extra echo", "IR sparkle"
+const gp = parse('Copy that, just wait a second. RL -4 -2, NARCO, advisor, ready for gun pump. Type 3, bomb on target, high angle gunshot, advisor, ready for gun pump. Lines, 1 -3 -3, from overhead, 5, MSL, one by enemy house, grid, extra echo, 229 -188, marked by IR sparkle, friendlies, northeast, 1 -0 -0 -0 -0, egress, left hand pullback to the overhead, not much restrictions. RL -4 -1 -0 -0 -0 -0 -0 -0 -0 -0.', { me: 'OUTLAW 4-2', jtacs: ['NARCO'] });
+const gn = brief(gp, 'casNineLine'), gg = brief(gp, 'gamePlan');
+assert.ok(gn, 'misheard hails still give a 9-line');
+assert.deepStrictEqual([gg.gp1, gg.gp2], ['Type 3', 'Bomb on target']);
+assert.deepStrictEqual([gn.n1, gn.n4, gn.n6, gn.n7], ['From overhead', '5 MSL', 'Grid XE 229 188', 'IR sparkle']);
+assert.ok(/enemy house/i.test(gn.n5), `description, got ${gn.n5}`);
+assert.ok(/^northeast 10000 m$/i.test(gn.n8), `friendlies, got ${gn.n8}`);
+assert.ok(/^egress, left hand pullback/i.test(gn.n9), `egress, got ${gn.n9}`);
+const noHail = brief(parse('Type 2, bomb on target. Lines 1 through 3 N/A. Elevation 300 MSL, truck, grid 123 456. No mark.', ctx), 'casNineLine');
+assert.deepStrictEqual([noHail.n1, noHail.n4, noHail.n7], ['N/A', '300 MSL', 'No mark'], 'no hail heard at all still gives a 9-line');
+assert.deepStrictEqual(parse('Advise when ready, copy.', ctx).briefs.filter((b) => Object.keys(b.values).length), [], 'an advise in chatter fills nothing');
 console.log('parse passed');

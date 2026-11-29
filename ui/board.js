@@ -321,7 +321,7 @@
   }
   function renderCards() {
     const root = $('cards'), query = $('search').value.trim().toLowerCase(); root.replaceChildren();
-    const cards = state.cards.filter(c => (!query || `${c.name} ${state.defs[c.type]?.title || ''}`.toLowerCase().includes(query)) && shown(c));
+    const cards = state.cards.filter(c => (!query || `${c.name} ${state.defs[c.type]?.title || ''}`.toLowerCase().includes(query)));
     $('no-cards').hidden = cards.length > 0;
     let group = null;
     if (state.smart) cards.sort(byGroup);
@@ -339,15 +339,13 @@
       button.addEventListener('click', () => host('selectCard', c.id)); root.appendChild(button); });
     renderTabs();
   }
-  // pilots receive briefs, so empty starter cards are noise for them; JTACs keep every brief one tap away
-  const shown = c => !state.listen || c.filled > 0 || c.id === state.cardId || c.blank;
   const GROUPS = ['Aircraft', 'Close air support', 'Fires', 'Air movement', 'Medical', 'My briefs'];
   const SHORT_GROUPS = { 'Close air support': 'CAS', 'Air movement': 'Air', Medical: 'Med', 'My briefs': 'Mine' };
   const groupOf = c => c.type === 'checkIn' ? 'Aircraft' : (state.defs[c.type]?.group || 'My briefs');
   const byGroup = (a, b) => (GROUPS.indexOf(groupOf(a)) - GROUPS.indexOf(groupOf(b))) || (b.blank - a.blank);
   function renderTabs() {
     const root = $('tabs'), seen = new Map(); root.replaceChildren();
-    const cards = (state.smart ? [...state.cards].sort(byGroup) : state.cards).filter(shown);
+    const cards = (state.smart ? [...state.cards].sort(byGroup) : state.cards);
     let group = null, set = root;
     cards.forEach(c => {
       if (state.smart && groupOf(c) !== group) {
