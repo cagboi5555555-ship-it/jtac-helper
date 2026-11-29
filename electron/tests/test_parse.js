@@ -125,4 +125,16 @@ assert.ok(/^egress, left hand pullback/i.test(gn.n9), `egress, got ${gn.n9}`);
 const noHail = brief(parse('Type 2, bomb on target. Lines 1 through 3 N/A. Elevation 300 MSL, truck, grid 123 456. No mark.', ctx), 'casNineLine');
 assert.deepStrictEqual([noHail.n1, noHail.n4, noHail.n7], ['N/A', '300 MSL', 'No mark'], 'no hail heard at all still gives a 9-line');
 assert.deepStrictEqual(parse('Advise when ready, copy.', ctx).briefs.filter((b) => Object.keys(b.values).length), [], 'an advise in chatter fills nothing');
+// a friend's Record on 3.3.1 (report 2026-11-29 21:13): "lines 1 for 3", "lines 4 to 6", "niner" for 9-line, no grid word
+const fr = brief(parse('OUTLAW 4 -2, NARCO, advise ready for, game plan, type 3, bomb on target, hydras, 10 for the shark, is for sure question, advise ready for, niner, lines 1 for 3, from velvet, lines 4 to 6, index point, hotel, mike, air, friendlies, no factor, egress, left hand pullback, to the overhead, following engagement, no rush, restrictions.', { me: 'OUTLAW 4-2', jtacs: ['NARCO'] }), 'casNineLine');
+assert.deepStrictEqual([fr.n1, fr.n3], ['From velvet', 'From velvet'], `lines 1 for 3, got ${fr.n1}`);
+assert.ok(/^index point, hotel, mike, air$/i.test(fr.n4) && fr.n4 === fr.n6, `lines 4 to 6 take the index point, got ${fr.n4}`);
+assert.strictEqual(fr.n8, 'No factor');
+assert.ok(/^egress, left hand pullback/i.test(fr.n9), `egress, got ${fr.n9}`);
+assert.ok(!/velvet/i.test(fr.n5 || ''), `lines 1-3 stay out of the description, got ${fr.n5}`);
+// the same Record through the real-time engine: "analyzer for game pump", "analyzer for Nana", "line is 4 to 6"
+const fr2 = brief(parse('Okay, analyzer for game pump. Outlaw 4 -2, NARCO, analyzer for game pump. Type 3, bomb on target, hydras, temperature of the shark is for short pressure on, analyzer for Nana. Line 1 through 3, bomb on target, line is 4 to 6, index point, hold time, mic, air, friendlies, no factor, egress, left hand pull back to the overhead, following engagement, no rush restrictions.', { me: 'OUTLAW 4-2', jtacs: ['NARCO'] }), 'casNineLine');
+assert.ok(/^index point, hold time, mic, air$/i.test(fr2.n4), `lines 4 to 6, got ${fr2.n4}`);
+assert.strictEqual(fr2.n8, 'No factor');
+assert.ok(!/line 1|index/i.test(fr2.n1 || ''), `lines 1-3 keep their own value, got ${fr2.n1}`);
 console.log('parse passed');

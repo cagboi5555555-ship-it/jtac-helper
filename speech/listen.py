@@ -99,6 +99,11 @@ class Capture:
             while self.chunks and self.chunks[0][0] < keep_from:
                 self.chunks.popleft()
 
+    def since(self, n):
+        with self.lock:
+            items = list(self.chunks)[n:]
+            return b''.join(c for _t, c in items), n + len(items)
+
     def start(self):
         self.follow_default()
         with self.lock:
@@ -131,6 +136,12 @@ class Capture:
             data = b''.join(c for _t, c in self.chunks)
             self.started = None
         return data
+
+
+def to16k(pcm, rate, channels):
+    samples = np.frombuffer(pcm, np.int16).reshape(-1, channels).mean(axis=1) / 32768
+    idx = np.arange(0, max(len(samples) - 1, 0), rate / 16000)
+    return np.interp(idx, np.arange(len(samples)), samples).astype(np.float32)
 
 
 def memory_gb():
@@ -167,7 +178,7 @@ def cuda_libs():
 
 class Ear:
     def __init__(self):
-        self.model, self.key, self.lock, self.slow = None, None, threading.Lock(), False
+        self.model, self.key, self.lock, self.slow, self.busy = None, None, threading.Lock(), False, threading.Lock()
 
     def load(self, models):
         with self.lock:
@@ -208,31 +219,96 @@ class Ear:
             say(event='model', state='ready', name=name, device=device)
         return self.model
 
-    def hear(self, pcm, rate, channels, cfg):
-        samples = np.frombuffer(pcm, np.int16).reshape(-1, channels).mean(axis=1) / 32768
-        # loopback audio is captured before the volume knob and can be very quiet (real briefs peak near 0.006)
-        if len(samples) < 2 * rate or np.abs(samples).max() < 0.0003:
-            return '', [], len(samples) / rate  # silence: Whisper would invent words ("We'll be right back.")
-        idx = np.arange(0, max(len(samples) - 1, 0), rate / 16000)
-        clip = np.interp(idx, np.arange(len(samples)), samples).astype(np.float32)
+    # one piece of 16 kHz audio -> [(start, end, words)] per segment (a skipped segment keeps its times, with no words)
+    def pieces(self, clip, cfg, tail=''):
         model = self.load(cfg.get('models', ''))
-        began = time.monotonic()
-        # no VAD: it cut real briefs down to one line (clip 16:58); the parser drops Whisper's made-up endings
-        segments, _ = model.transcribe(clip, language='en', initial_prompt=cfg.get('prompt') or None, vad_filter=False, word_timestamps=True,
-                                       temperature=0.0)  # no retries: retrying a loop took 262 s on an 82 s brief; loops are filtered below
-        words = []
+        prompt = ' '.join(x for x in (cfg.get('prompt'), tail) if x) or None
+        with self.busy:
+            began = time.monotonic()
+            # no VAD: it cut real briefs down to one line (clip 16:58); the parser drops Whisper's made-up endings
+            # no retries (temperature 0): retrying a loop took 262 s on an 82 s brief; loops are cut below
+            segments = list(model.transcribe(clip, language='en', initial_prompt=prompt, vad_filter=False, word_timestamps=True, temperature=0.0)[0])
+            took = time.monotonic() - began
+        seconds = len(clip) / 16000
+        # Whisper always works on a 30 s block, so judge the speed per block: slower than 60 % of real time on the
+        # processor means the small model from now on
+        if self.key == ('large-v3-turbo', 'cpu') and took > 0.6 * max(seconds, 30) and seconds > 5:
+            self.slow = True
+        out = []
         for s in segments:
-            if s.no_speech_prob > 0.6 and s.avg_logprob < -1:
-                continue
-            ws = [{'w': w.word.strip(), 's': round(w.start, 2), 'e': round(w.end, 2)} for w in (s.words or [])]
+            ws = [] if s.no_speech_prob > 0.6 and s.avg_logprob < -1 else [{'w': w.word.strip(), 's': round(w.start, 2), 'e': round(w.end, 2)} for w in (s.words or [])]
             # a looping segment ("Final attack heading 1-8-0." x20) compresses far better than speech (13 against ~1.4):
             # keep it up to the first sentence it repeats
-            words += unloop(ws) if s.compression_ratio > 2.4 else ws
-        seconds = len(clip) / 16000
-        # slower than 60 % of the brief's own length on the processor: use the small model from now on
-        if self.key == ('large-v3-turbo', 'cpu') and time.monotonic() - began > 0.6 * seconds and seconds > 5:
-            self.slow = True
-        return ' '.join(w['w'] for w in words), words, seconds
+            out.append((s.start, s.end, unloop(ws) if s.compression_ratio > 2.4 else ws))
+        return out
+
+    def hear(self, pcm, rate, channels, cfg):
+        clip = to16k(pcm, rate, channels)
+        # loopback audio is captured before the volume knob and can be very quiet (real briefs peak near 0.006)
+        if len(clip) < 32000 or np.abs(clip).max() < 0.0003:
+            return '', [], len(clip) / 16000  # silence: Whisper would invent words ("We'll be right back.")
+        words = [w for _s, _e, ws in self.pieces(clip, cfg) for w in ws]
+        return ' '.join(w['w'] for w in words), words, len(clip) / 16000
+
+
+class Live:
+    # turns the recording into text while it runs, so Stop only has the last few seconds left.
+    # Every STEP seconds of new audio, all finished segments are kept; the last one may be cut mid-word, so it waits.
+    # Whisper costs the same for any piece up to 30 s, so pieces are long: a 30 s brief is still one block at Stop,
+    # a longer one has only its last block left.
+    STEP = 24
+
+    def __init__(self, ear, cap, cfg):
+        self.ear, self.cap, self.cfg = ear, cap, cfg
+        self.rate, self.channels = cap.rate, cap.channels
+        self.clip, self.n, self.leftover, self.done, self.words = np.zeros(0, np.float32), 0, b'', 0, []
+        self.running = True
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def pull(self):
+        data, self.n = self.cap.since(self.n)
+        data = self.leftover + data
+        cut = len(data) - len(data) % (2 * self.channels)
+        self.leftover = data[cut:]
+        if cut:
+            self.clip = np.concatenate([self.clip, to16k(data[:cut], self.rate, self.channels)])
+
+    def run(self):
+        while self.running:
+            time.sleep(1)
+            self.pull()
+            if len(self.clip) - self.done >= self.STEP * 16000:
+                try:
+                    self.step(final=False)
+                except Exception as e:
+                    say(event='error', reason='live', detail=str(e)); return
+
+    def step(self, final):
+        part = self.clip[self.done:]
+        if len(part) < 8000 or np.abs(part).max() < 0.0003:
+            self.done = len(self.clip)  # silence: nothing to turn into text
+            return
+        segs = self.ear.pieces(part, self.cfg, ' '.join(w['w'] for w in self.words[-40:]))
+        if not final and len(segs) < 2:
+            return  # one segment still growing: wait for the next step
+        keep, upto = (segs, len(part) / 16000) if final else (segs[:-1], segs[-1][0])
+        off = self.done / 16000
+        new = [{'w': w['w'], 's': round(w['s'] + off, 2), 'e': round(w['e'] + off, 2)} for _s, _e, ws in keep for w in ws]
+        # where two pieces meet, Whisper may say the same words again: drop the repeat
+        said = lambda ws: [w['w'].lower().strip('.,?!') for w in ws]
+        for k in range(min(8, len(new), len(self.words)), 0, -1):
+            if said(self.words[-k:]) == said(new[:k]):
+                new = new[k:]; break
+        self.words += new
+        self.done += max(1, int(upto * 16000))
+
+    def finish(self):
+        self.running = False
+        self.thread.join()
+        self.pull()
+        self.step(final=True)
+        return self.words, len(self.clip) / 16000
 
 
 def save_clip(path, pcm, rate, channels, heard, words, seconds):
@@ -286,19 +362,22 @@ def main():
     say(event='ready', device=cap.name)
     busy = threading.Lock()
     buttons = Buttons()
+    live = None
 
-    def finish(save):
+    def finish(save, live):
         with busy:
-            pcm = cap.stop()
-            if not pcm:
-                say(event='heard', heard='', words=[], seconds=0, file=''); return
             try:
-                heard, words, seconds = ear.hear(pcm, cap.rate, cap.channels, cfg)
+                words, seconds = live.finish() if live else ([], 0)
+                pcm = cap.stop()
+                if seconds < 2:
+                    words = []  # a tap, not a brief
+                heard = ' '.join(w['w'] for w in words)
                 file = ''
-                if save:
+                if save and pcm:
                     save_clip(save, pcm, cap.rate, cap.channels, heard, words, seconds); file = save
                 say(event='heard', heard=heard, words=words, seconds=round(seconds, 1), file=file)
             except Exception as e:
+                cap.stop()
                 say(event='error', reason='transcribe', detail=str(e))
 
     for line in sys.stdin:
@@ -314,9 +393,10 @@ def main():
             if isinstance(msg.get('bufferSec'), (int, float)):
                 cap.buffer_sec = max(0, min(60, msg['bufferSec']))
         elif cmd == 'start':
-            cap.start(); say(event='recording')
+            cap.start(); live = Live(ear, cap, cfg); say(event='recording')
         elif cmd == 'stop':
-            threading.Thread(target=finish, args=(msg.get('save') or '',), daemon=True).start()
+            threading.Thread(target=finish, args=(msg.get('save') or '', live), daemon=True).start()
+            live = None
         elif cmd == 'apps':
             threading.Thread(target=lambda: say(event='apps', apps=apps()), daemon=True).start()
         elif cmd == 'buttons':

@@ -21,8 +21,9 @@ const LOOP = /\b([a-z][\w']*[\s,]+[a-z][\w']*[\s,]+[a-z][\w']*)[\s,]+\1\b|\b([a-
 function normalise(text) {
   return ` ${String(text || '').toLowerCase()} `
     .replace(/\b(zero|oh|one|two|three|tree|four|fower|five|fife|six|seven|eight|ait|nine|niner)\b/g, (w) => NUMBERS[w])
-    .replace(/n\/a|\bn\.a\.?|\bn-a\b|\bna\b/g, 'n/a')
-    .replace(/\b(?:again|game)[\s,.-]*pla[yn]\b/g, 'game plan')
+    .replace(/n\/a|\bn\.a\.?|\bn\s*-\s*a\b|\bna\b/g, 'n/a')
+    .replace(/\b(?:again|game|gun)[\s,.-]*(?:pla[yn]|pump)\b/g, 'game plan')
+    .replace(/\banaly[sz]er\b/g, 'advise ready')
     .replace(/\bx[\s-]*ray\b/g, 'xray')
     .replace(new RegExp(`\\bextra(?=[\\s,.]+(?:${Object.keys(LETTERS).join('|')})\\b)`, 'g'), 'xray')
     .replace(/\bno more\b(?![\s,.]*(?:restrictions|remarks))/g, 'no mark')
@@ -81,7 +82,7 @@ function gamePlan(text) {
 
 // One 9-line (or one target of it): typed fields first, then the gaps between them.
 const FIELDS = [
-  ['rangeBare', /\b(?:lines?[\s,.]*)?([1-9])[\s,.]*(?:through|thru)[\s,.]*([1-9])\b|\blines[\s,.]*([1-9])[\s,.]*-[\s,.]*([1-9])\b|\b(1)[\s]*-[\s]*(3)\b(?![\s-]*\d)/g],
+  ['rangeBare', /\b(?:lines?[\s,.]*)?([1-9])[\s,.]*(?:through|thru)[\s,.]*([1-9])\b|\blines?(?:[\s,.]+is)?[\s,.]*([1-9])[\s,.]*(?:-|to|for|four)[\s,.]*([1-9])\b|\b(1)[\s]*-[\s]*(3)\b(?![\s-]*\d)/g],
   ['range', /\b(?:lines?[\s,.]*)?([1-9])[\s,.]*(?:through|thru|to|-)[\s,.]*([1-9])(?:[\s,.-]*([1-9]))?[\s,.-]*(n\/a|not applicable|from your (?:capture|camera)[^,.]*)/g],
   ['n4', /\b(?:elevation|elev)[\s,.]*(\d(?:[\s,.-]*\d)*)[\s,.]*(feet|ft)?[\s,.]*(msl|hae)?(?=[\s,.]|$)/g],
   ['n4', /\b(\d(?:[\s,.-]*\d)*)[\s,.]*(feet|ft)?[\s,.]*(msl)\b/g],
@@ -132,7 +133,7 @@ function nineLine(raw) {
   // the description is whatever was said between the elevation and the grid
   const after4 = spans.find((s) => s.field === 'n4'), before6 = spans.find((s) => s.field === 'n6');
   if (!v.n5) {
-    const from = after4 ? after4.to : (spans.find((s) => s.field === 'range')?.to ?? 0);
+    const from = after4 ? after4.to : Math.max(0, ...spans.filter((s) => /^range/.test(s.field)).map((s) => s.to));
     const gap = tidy(text.slice(from, before6 ? before6.from : (spans.find((s) => s.from > from)?.from ?? text.length)));
     if (gap) { v.n5 = gap; unsure.push('n5'); if (gap.includes(',')) options.n5 = [tidy(gap.split(',')[0]), gap]; spans.push({ field: 'n5', from, to: before6 ? before6.from : from }); spans.sort((a, b) => a.from - b.from); }
   }
@@ -144,8 +145,8 @@ function nineLine(raw) {
   for (let i = 0; i < spans.length; i += 1) {
     const a = spans[i], b = spans[i + 1] || { field: 'end', from: text.length };
     if (b.field === 'end' && !a.lines) continue;
-    const gap = tidy(text.slice(a.to, b.from)).replace(/^(n\/a|not applicable)$/i, '');
-    if (!/[a-z]/i.test(gap) || a.field === b.field) continue;
+    const gap = tidy(text.slice(a.to, b.from)).replace(/^-?\s*(n\/a|not applicable)$/i, '');
+    if (!/[a-z]/i.test(gap) || (a.field === b.field && !a.lines)) continue;
     // "lines 4-6, target point index 1-1": what follows a bare range is the value of those lines
     if (a.lines) {
       const said = cap(gap.replace(/^-\s*\d\b[\s,]*/, ''));
