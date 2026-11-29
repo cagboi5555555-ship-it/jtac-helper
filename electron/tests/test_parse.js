@@ -149,4 +149,10 @@ assert.strictEqual(fixed('Elevation 380 MSL, 2 trucks. Laser 1688.').n5, '2 truc
 assert.strictEqual(fixed('Elevation 380 MSL, truck, grid 123 456. No mark. Final attack heading 180.').n2, undefined, 'an attack heading is not line 2');
 assert.strictEqual(bare.n3, '6.5', '6 point 5 is 6.5');
 assert.strictEqual(num.n10, 'Final attack heading 360', 'the word remarks is not part of the remarks');
+// 5-lines were recognised but never filled (audit)
+const fiveOf = (t) => parse(t, hawg).briefs.find((b) => b.type === 'ccaFiveLine')?.values || {};
+const f1 = fiveOf('Hawg 1-1, Viper, advise ready for 5-line. Line 1, Viper, type 2, bomb on target. Line 2, my position grid 123 456, marked by strobe. Line 3, target location, from my position bearing 270, 800 meters. Line 4, enemy squad in the treeline, marked by IR pointer. Line 5, danger close, attack north to south.');
+assert.deepStrictEqual([f1.c1, f1.c2, f1.c3, f1.c4, f1.c5], ['Type 2, bomb on target', 'My position grid 123 456, marked by strobe', 'Target location, from my position bearing 270, 800 meters', 'Enemy squad in the treeline, marked by IR pointer', 'Danger close, attack north to south'], 'numbered 5-line');
+const f2 = fiveOf('Hawg 1-1, Viper, advise ready for 5-line. Viper, fire for effect. My position marked by green smoke. Target location bearing 090, 300 meters. Target, two technicals, marked by IR pointer. Remarks, danger close, initials J M.');
+assert.ok(/fire for effect/i.test(f2.c1) && /green smoke/i.test(f2.c2) && /bearing 090/i.test(f2.c3) && /technicals/i.test(f2.c4) && /danger close/i.test(f2.c5), `5-line by its words, got ${JSON.stringify(f2)}`);
 console.log('parse passed');

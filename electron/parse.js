@@ -110,15 +110,16 @@ function corrections(text) {
 }
 
 // "Line 1, IP Hammer. Line 2, 270 offset left ..." or "1, Hammer. 2, 270 ...": each value goes straight to its line
-function numbered(text) {
+function numbered(text, five = false) {
   const ascending = (ms) => ms.filter((m, i) => !i || +m[1] > +ms[i - 1][1]).length === ms.length;
   let marks = [...text.matchAll(/\bline[\s,.:]*([1-9])\b(?![\s,.-]*(?:through|thru|to|for|four|-)[\s,.]*[1-9])[\s,.:]*/g)];
   if (marks.length < 3 || !ascending(marks)) marks = [...text.matchAll(/(?:^|[.;!?]\s+)([1-9])[\s,.:]+(?=[a-z0-9])/g)];
   if (marks.length < (marks[0]?.[0].includes('line') ? 3 : 4) || !ascending(marks)) return null;
   const v = {};
   marks.forEach((m, i) => {
-    const n = +m[1], said = text.slice(m.index + m[0].length, marks[i + 1]?.index ?? text.length);
-    const typed = n === 4 ? FIELDS.find((f) => f[0] === 'n4')[1] : n === 6 ? FIELDS.filter((f) => f[0] === 'n6')[1][1] : n === 8 ? FIELDS.find((f) => f[0] === 'n8')[1] : null;
+    const n = +m[1], typedLine = five ? 0 : n, said = text.slice(m.index + m[0].length, marks[i + 1]?.index ?? text.length);
+    if (five && n > 5) return;
+    const typed = five ? null : n === 4 ? FIELDS.find((f) => f[0] === 'n4')[1] : n === 6 ? FIELDS.filter((f) => f[0] === 'n6')[1][1] : n === 8 ? FIELDS.find((f) => f[0] === 'n8')[1] : null;
     const probe = n === 4 ? `elevation ${said}` : n === 6 ? `grid ${said}` : said;
     const hit = typed && new RegExp(typed.source).exec(probe);
     let value = tidy(said);
@@ -126,9 +127,10 @@ function numbered(text) {
     else if (hit && n === 4) value = `${digits(hit[1])}${hit[3] ? ` ${hit[3].toUpperCase()}` : hit[2] ? ' ft' : ''}`;
     else if (hit && n === 6) { const l = hit[1].split(/[\s,.]+/).filter(Boolean).map((w) => LETTERS[w] || w.toUpperCase()).join(''), d = digits(hit[2]); value = `Grid ${l ? `${l} ` : ''}${d.slice(0, d.length / 2)} ${d.slice(d.length / 2)}`; }
     else if (hit && n === 8 && !hit[4]) value = `${cap(hit[1].replace(/[\s-]+/g, '-'))} ${digits(hit[2])} ${/^k/.test(hit[3] || '') ? 'km' : 'm'}`;
-    else if (n === 7) value = value.replace(/\bir\b/gi, 'IR');
-    else if (n === 1) value = value.replace(/\b(?:ip|bp)\b/gi, (w) => w.toUpperCase());
-    if (value) v[`n${n}`] = value;
+    else if (typedLine === 7) value = value.replace(/\bir\b/gi, 'IR');
+    else if (typedLine === 1) value = value.replace(/\b(?:ip|bp)\b/gi, (w) => w.toUpperCase());
+    if (five) value = value.replace(/\bir\b/gi, 'IR');
+    if (value) v[`${five ? 'c' : 'n'}${n}`] = value;
   });
   return { values: v, unsure: [], options: {} };
 }
@@ -194,6 +196,21 @@ function nineLine(raw) {
     if (!unsure.includes(a.field)) unsure.push(a.field);
   }
   return { values: v, unsure, options };
+}
+
+// CCA 5-line: 1 warning order, 2 friendly position / mark, 3 target location, 4 target description / mark, 5 remarks
+const FIVE_ROWS = [['c2', /\b(?:my|friendly|our)[\s,.]*(?:position|location)\b/], ['c3', /\btarget[\s,.]*location\b|\bbearing\b|\bfrom[\s,.]*my[\s,.]*(?:position|mark)\b/],
+  ['c4', /\btarget(?![\s,.]*location)\b|\benemy\b/], ['c5', /\b(?:remarks|restrictions|danger[\s,.]*close)\b/]];
+function fiveLine(text) {
+  const listed = numbered(text, true);
+  if (listed) return listed;
+  const v = {}, at = [];
+  for (const [key, re] of FIVE_ROWS) { const m = re.exec(text); if (m) at.push({ key, from: m.index }); }
+  at.sort((a, b) => a.from - b.from);
+  const c1 = tidy(text.slice(0, at[0]?.from ?? text.length));
+  if (/[a-z]{3}/i.test(c1)) v.c1 = c1;
+  at.forEach((a, i) => { const said = tidy(text.slice(a.from, at[i + 1]?.from ?? text.length)); if (said && !v[a.key]) v[a.key] = said.replace(/\bir\b/gi, 'IR'); });
+  return { values: v, unsure: [], options: {} };
 }
 
 const ORDINAL = /\b(?:first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th|next|final|last)(?:[\s,.]*(?:and[\s,.]*)?(?:final|last))?[\s,.]*target\b/g;
@@ -262,7 +279,10 @@ function parse(heard, { me = '', jtacs = [] } = {}) {
     else if (part.type === 'casNineLine') {
       nines = targets(body(part.text)).map((t, i, all) => ({ type: 'casNineLine', ...t, ...(all.length > 1 ? { target: i + 1, of: all.length } : {}) }));
       result.briefs.push(...nines);
-    } else if (part.type === 'remarks') for (const nine of nines) nine.values.n10 = remarks(part.text, me);
+    } else if (part.type === 'ccaFiveLine') {
+      nines = [{ type: 'ccaFiveLine', ...fiveLine(body(part.text)) }];
+      result.briefs.push(...nines);
+    } else if (part.type === 'remarks') for (const nine of nines) nine.values[nine.type === 'ccaFiveLine' ? 'c5' : 'n10'] = remarks(part.text, me);
   }
   return result;
 }
