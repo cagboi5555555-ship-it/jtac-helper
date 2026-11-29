@@ -66,15 +66,16 @@ function gamePlan(text) {
   if (method) v.gp2 = method[2] ? method[2].toUpperCase() : `Bomb on ${method[1]}`;
   const ask = /\b(?:re)?quest\b[\s,.]*(.+?)(?=$|\b(?:advis|visor|interval|sequence))/.exec(text);
   if (ask) v.gp3 = tidy(ask[1]);
-  const ordnance = !ask && /\b((?:(?!bomb|target|type|control)[a-z]+[\s,.]+){0,3}(?:ordnance|munitions?))\b/.exec(text);
+  const ordnance = !ask && (/\b((?:(?!bomb|target|type|control)[a-z]+[\s,.]+){0,3}(?:ordnance|munitions?))\b/.exec(text) || /\b(\d+[\s,.]*(?:by|x)[\s,.]*[a-z][a-z0-9-]*)/.exec(text));
   if (ordnance) v.gp3 = tidy(ordnance[1]);
-  const interval = /\b(\d+[\s-]*seconds?|interval[^,.]*|sequence[^,.]*)/.exec(text);
+  const interval = /\b(\d+[\s-]*seconds?(?:[\s,.]*interval)?|interval[^,.]*|sequence[^,.]*)/.exec(text);
   if (interval) v.gp4 = tidy(interval[1]);
   const targets = /\b(\d+)[\s,.]*targets?\b/.exec(text);
-  if (targets) v.gp5 = `${targets[1]} targets`;
+  if (targets) v.gp5 = `${targets[1]} target${targets[1] === '1' ? '' : 's'}`;
   // whatever else was said in the game plan is the intent ("pilot discretion to neutralize enemy vehicle")
   let rest = text;
   for (const m of [type, method, ask, ordnance, interval]) if (m) rest = rest.replace(m[0], ' ');
+  if (targets) rest = rest.replace(new RegExp(`(^|,)\\s*${targets[0]}\\s*(?=[,.]|$)`), '$1');
   rest = tidy(rest.replace(/\b(?:advis\w*|visor)\b[\s,.]*(?:ready[\s,.]*)?(?:for[\s,.]*)?game plan/g, ' ')
     .replace(/^[\s,.]*(?:9[\s-]*line[\s,.]*)?(?:is[\s,.]+)?(?:to[\s,.]+)?/, ''));
   if (/[a-z]{3}/i.test(rest) && Object.keys(v).length) v.gp6 = rest;  // talk with no game plan field in it is not an intent

@@ -160,4 +160,9 @@ assert.strictEqual(rb.n9, 'Egress left pull', `the pilot's readback is not part 
 assert.strictEqual(rb.n4, '380 MSL');
 assert.strictEqual(fixed('Elevation 380 MSL, truck, grid 123 456. Laser code 1 6 8 8. South 800 meters.').n7, 'Laser code 1688', 'a laser code said digit by digit');
 assert.strictEqual(fixed('Elevation 380 MSL, truck, grid 123 456. No mark. Friendlies 800 meters south. Egress east.').n8, 'South 800 m', 'distance before direction');
+const gpOf = (t) => brief(parse(t, hawg), 'gamePlan');
+const g1 = gpOf('Hawg 1-1, Viper, advise ready for game plan. Type 1 control, bomb on coordinate, 2 by GBU-12, 30 second interval, 2 targets, lead takes north, intent destroy the mortar team.');
+assert.deepStrictEqual([g1.gp3, g1.gp4, g1.gp5], ['2 by gbu-12', '30 second interval', '2 targets'], 'ordnance, interval and targets');
+assert.ok(!/gbu|interval|2 targets/i.test(g1.gp6) && /mortar team/i.test(g1.gp6), `intent keeps only the intent, got ${g1.gp6}`);
+assert.strictEqual(gpOf('Hawg 1-1, Viper, game plan. Type 3, BOT, request guns, 1 target.').gp5, '1 target', 'one target is singular');
 console.log('parse passed');
