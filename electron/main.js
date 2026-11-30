@@ -236,7 +236,7 @@ function speechPrompt() {
 }
 
 function speechConfig() {
-  if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, app: cfg.data.pilot.audioApp, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
+  if (speech) speech.send({ cmd: 'config', bufferSec: cfg.data.pilot.bufferSec, app: cfg.data.pilot.audioApp, realtime: cfg.data.pilot.realtime, models: path.join(dataDir(), 'models'), prompt: speechPrompt() });
 }
 
 const lastPress = {};
@@ -706,7 +706,8 @@ const HOST = {
     const rows = Array.isArray(saved?.rows) ? saved.rows
       : heard.heard ? reviewRows(listenLib.parse(heard.heard, { me: cfg.data.callsigns.aircraft, jtacs: cfg.data.pilot.jtacs })) : [];
     let audio = '';
-    try { if (fs.statSync(file).size < 40e6) audio = `data:audio/wav;base64,${fs.readFileSync(file).toString('base64')}`; } catch (_) {}
+    // played from a louder 16 kHz copy: the saved recording is very quiet (captured before the volume knob) and big
+    try { if (fs.statSync(file).size < 80e6) audio = `data:audio/wav;base64,${report.loud(report.shrinkWav(fs.readFileSync(file))).toString('base64')}`; } catch (_) {}
     toBoard('setReview', { name, audio, heard: heard.heard || '', words: Array.isArray(heard.words) ? heard.words : [], rows, notes: saved?.notes || '' });
     return { ok: true };
   },
@@ -816,7 +817,7 @@ const HOST = {
     if (typeof view.checkUpdates === 'boolean') incoming.checkUpdates = view.checkUpdates;
     if (view.setupDone === true) incoming.setupDone = true;
     if (view.pilot && typeof view.pilot === 'object' && !Array.isArray(view.pilot)) {
-      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'keepClips', 'recordingsDir', 'keys', 'audioApp']
+      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'keepClips', 'recordingsDir', 'keys', 'audioApp', 'realtime']
         .filter((k) => Object.hasOwn(view.pilot, k)).map((k) => [k, view.pilot[k]]));
     }
     if (view.smart && typeof view.smart === 'object') {

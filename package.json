@@ -1,12 +1,12 @@
 {
   "name": "jtac-helper",
-  "version": "3.4.9",
+  "version": "3.5.0",
   "description": "Kneeboard for JTAC briefs: check-in, situation update, 9-line, 5-line, HLZ briefs, FRP, call for fire, MEDEVAC, and your own",
   "main": "electron/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node electron/tests/test_briefs.js && node electron/tests/test_custom_briefs.js && node electron/tests/test_board.js && node electron/tests/test_workspace.js && node electron/tests/test_config.js && node electron/tests/test_parse.js && node electron/tests/test_listen.js && node electron/tests/test_fuzz.js && node electron/tests/test_report.js",
+    "test": "node --max-old-space-size=512 electron/tests/test_briefs.js && node --max-old-space-size=512 electron/tests/test_custom_briefs.js && node --max-old-space-size=512 electron/tests/test_board.js && node --max-old-space-size=512 electron/tests/test_workspace.js && node --max-old-space-size=512 electron/tests/test_config.js && node --max-old-space-size=512 electron/tests/test_parse.js && node --max-old-space-size=512 electron/tests/test_listen.js && node --max-old-space-size=512 electron/tests/test_fuzz.js && node --max-old-space-size=512 electron/tests/test_report.js",
     "test:acceptance": "node tests\\e2e\\run-acceptance.js"
   },
   "devDependencies": {

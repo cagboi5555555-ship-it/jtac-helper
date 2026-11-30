@@ -379,8 +379,12 @@ def main():
     def finish(save, live):
         with busy:
             try:
-                words, seconds = live.finish() if live else ([], 0)
-                pcm = cap.stop()
+                if live:  # real time (experimental): only the rest is left to turn into text
+                    words, seconds = live.finish()
+                    pcm = cap.stop()
+                else:  # the default: the whole recording at once, after Stop
+                    pcm = cap.stop()
+                    _heard, words, seconds = ear.hear(pcm, cap.rate, cap.channels, cfg) if pcm else ('', [], 0)
                 if seconds < 2:
                     words = []  # a tap, not a brief
                 heard = ' '.join(w['w'] for w in words)
@@ -399,13 +403,13 @@ def main():
             continue
         cmd = msg.get('cmd')
         if cmd == 'config':
-            cfg.update({k: msg[k] for k in ('models', 'prompt') if k in msg})
+            cfg.update({k: msg[k] for k in ('models', 'prompt', 'realtime') if k in msg})
             if isinstance(msg.get('app'), str):
                 cap.pick(msg['app'])
             if isinstance(msg.get('bufferSec'), (int, float)):
                 cap.buffer_sec = max(0, min(60, msg['bufferSec']))
         elif cmd == 'start':
-            cap.start(); live = Live(ear, cap, cfg); say(event='recording')
+            cap.start(); live = Live(ear, cap, cfg) if cfg.get('realtime') else None; say(event='recording')
         elif cmd == 'stop':
             threading.Thread(target=finish, args=(msg.get('save') or '', live), daemon=True).start()
             live = None

@@ -91,7 +91,7 @@ for (const id of require('../workspace').TYPES) {
   assert.deepStrictEqual(p.data.pilot.jtacs, ['NARCO', '7', 'X'.repeat(40)], 'JTAC callsigns are cleaned');
   p.data.pilot = { pill: 'no', pillAt: 'middle', alwaysListen: 1, bufferSec: 4, engine: 'turbo', keepClips: false };
   p.validate();
-  assert.deepStrictEqual(p.data.pilot, { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, keepClips: false, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '' },
+  assert.deepStrictEqual(p.data.pilot, { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, keepClips: false, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '', realtime: false },
     'bad pilot settings fall back to safe defaults');
   p.data.pilot = { keys: { record: 'Mouse4', pick1: 'Ctrl+Shift+num5', pick2: 'Mouse9' } }; p.validate();
   assert.deepStrictEqual(p.data.pilot.keys, { record: 'Mouse4', pick1: 'Ctrl+Shift+num5', pick2: '' }, 'mouse buttons and combinations are kept, made-up ones dropped');

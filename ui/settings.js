@@ -28,7 +28,7 @@
     pilot.jtacs = jtacs; host('saveConfig', { pilot: { jtacs }, callsigns });
   });
   const showPicks = (id, value) => document.querySelectorAll(`#${id} [data-value]`).forEach(b => { const on = String(b.dataset.value === String(value)); b.setAttribute('aria-checked', on); b.setAttribute('aria-pressed', on); });
-  const pilotSwitches = [['pilot-pill', 'pill'], ['pilot-always', 'alwaysListen'], ['pilot-mine', 'onlyMine'], ['pilot-keep', 'keepClips']];
+  const pilotSwitches = [['pilot-pill', 'pill'], ['pilot-always', 'alwaysListen'], ['pilot-mine', 'onlyMine'], ['pilot-keep', 'keepClips'], ['pilot-realtime', 'realtime']];
   pilotSwitches.forEach(([id, key]) => $(id).addEventListener('click', () => { pilot[key] = !pilot[key]; showSwitch(id, pilot[key]); host('saveConfig', { pilot: { [key]: pilot[key] } }); }));
   [['pilot-pill-at', 'pillAt', String], ['pilot-buffer', 'bufferSec', Number]].forEach(([id, key, cast]) =>
     document.querySelectorAll(`#${id} [data-value]`).forEach(b => b.addEventListener('click', () => { pilot[key] = cast(b.dataset.value); showPicks(id, b.dataset.value); host('saveConfig', { pilot: { [key]: pilot[key] } }); })));

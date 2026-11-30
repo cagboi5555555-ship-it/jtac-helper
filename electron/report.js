@@ -31,6 +31,25 @@ function shrinkWav(buf) {
   return out;
 }
 
+// game audio is recorded before the volume knob, so real briefs peak near 0.6 % and play back silent: lift to ~90 %
+function loud(buf) {
+  if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF') return buf;
+  let p = 12, data = null, bits = 0;
+  while (p + 8 <= buf.length) {
+    const id = buf.toString('ascii', p, p + 4), size = buf.readUInt32LE(p + 4);
+    if (id === 'fmt ') bits = buf.readUInt16LE(p + 22);
+    if (id === 'data') { data = [p + 8, Math.min(size, buf.length - p - 8)]; break; }
+    p += 8 + size + (size & 1);
+  }
+  if (!data || bits !== 16) return buf;
+  let peak = 0;
+  for (let i = data[0]; i + 1 < data[0] + data[1]; i += 2) peak = Math.max(peak, Math.abs(buf.readInt16LE(i)));
+  if (!peak || peak > 16000) return buf;
+  const gain = Math.min(29000 / peak, 200), out = Buffer.from(buf);
+  for (let i = data[0]; i + 1 < data[0] + data[1]; i += 2) out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(buf.readInt16LE(i) * gain))), i);
+  return out;
+}
+
 const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 // dataDir: the app's data folder; recordings: wav paths to include; out: the folder the zip goes to
@@ -47,7 +66,7 @@ function make({ dataDir, version, recordings = [], out, extra = '' }) {
   for (const name of ['config.json']) if (fs.existsSync(path.join(dataDir, name))) fs.copyFileSync(path.join(dataDir, name), path.join(tmp, name));
   for (const wav of recordings) {
     if (!fs.existsSync(wav)) continue;
-    fs.writeFileSync(path.join(tmp, path.basename(wav)), shrinkWav(fs.readFileSync(wav)));
+    fs.writeFileSync(path.join(tmp, path.basename(wav)), loud(shrinkWav(fs.readFileSync(wav))));
     for (const ext of ['.heard.json', '.review.json']) {
       const side = wav.replace(/\.wav$/i, ext);
       if (fs.existsSync(side)) fs.copyFileSync(side, path.join(tmp, path.basename(side)));
@@ -63,4 +82,4 @@ function make({ dataDir, version, recordings = [], out, extra = '' }) {
   });
 }
 
-module.exports = { make, shrinkWav };
+module.exports = { make, shrinkWav, loud };
