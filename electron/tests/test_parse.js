@@ -166,4 +166,6 @@ assert.deepStrictEqual([g1.gp3, g1.gp4, g1.gp5], ['2 by gbu-12', '30 second inte
 assert.ok(!/gbu|interval|2 targets/i.test(g1.gp6) && /mortar team/i.test(g1.gp6), `intent keeps only the intent, got ${g1.gp6}`);
 assert.strictEqual(gpOf('Hawg 1-1, Viper, game plan. Type 3, BOT, request guns, 1 target.').gp5, '1 target', 'one target is singular');
 assert.strictEqual(brief(parse('Hawg 1-1, Viper, 9-line. Line 1, IP Hammer. Line 2, 270. Line 3, 6 miles. Line 4, 450 feet, correction, 540 feet. Line 5, truck. Line 6, grid 123 456.', hawg), 'casNineLine').n4, '540 ft', 'a correction inside a numbered line');
+assert.strictEqual(fixed('Elevation 120 meters, truck, grid 123 456.').n4, '120 m', 'elevation in meters keeps its unit');
+assert.strictEqual(fixed('Elevation 300 feet, truck, grid 123 456, no mark, friendlies none.').n8, 'None', 'friendlies none');
 console.log('parse passed');
