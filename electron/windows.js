@@ -39,7 +39,7 @@ function pickDisplays() {
 const MIN_W = 360;
 const MIN_H = 400;
 const COMPACT_W = 480;
-const PILL_W = 330, PILL_ASK_W = 420;
+const PILL_W = 340, PILL_H = 44;
 
 function fullBounds(display) {
   const wa = display.workArea;
@@ -96,15 +96,17 @@ function createKneeboard(root, cfg, display) {
   return win;
 }
 
-function pillBounds(display, at, asking = false) {
-  const wa = display.workArea, w = asking ? PILL_ASK_W : PILL_W;
-  const x = at === 'left' ? wa.x + 12 : at === 'center' ? wa.x + Math.round((wa.width - w) / 2) : wa.x + wa.width - w - 12;
-  return { x, y: wa.y + 12, width: w, height: asking ? 118 : 44 };
+// top middle; the pill keeps its left edge and grows right and down (size comes from the page)
+const pillRoom = (wa) => wa.width - 8 - Math.round((wa.width - PILL_W) / 2);  // widest the pill can grow before the screen edge
+function pillBounds(display, size = {}) {
+  const wa = display.workArea, x = wa.x + Math.round((wa.width - PILL_W) / 2);
+  const width = Math.round(Math.min(Math.max(size.w || PILL_W, PILL_W), pillRoom(wa))), height = Math.round(Math.min(Math.max(size.h || PILL_H, PILL_H), wa.height - 24));
+  return { x, y: wa.y + 8, width, height };
 }
 
-function createPill(root, display, at) {
+function createPill(root, display) {
   const win = new BrowserWindow({
-    ...pillBounds(display, at),
+    ...pillBounds(display),
     frame: false, resizable: false, show: false, transparent: true, skipTaskbar: true,
     alwaysOnTop: true, focusable: false, title: 'JTAC Helper pill',
     webPreferences: {
@@ -114,6 +116,7 @@ function createPill(root, display, at) {
     }
   });
   win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true, { forward: true });  // the see-through parts never take the game's clicks
   secureWindow(win);
   win.loadFile(uiPath(root, 'pill.html'));
   return win;
@@ -142,5 +145,5 @@ function ensureVisible(win) {
 }
 
 module.exports = {
-  createKneeboard, createPill, pillBounds, pickDisplays, ensureVisible, compactBounds, fullBounds, resize, uiPath, trustedSender
+  createKneeboard, createPill, pillBounds, pillRoom, pickDisplays, ensureVisible, compactBounds, fullBounds, resize, uiPath, trustedSender
 };

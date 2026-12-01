@@ -43,7 +43,7 @@ window.UI = (() => {
     ArrowLeft: 'Left', ArrowRight: 'Right', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
     Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
   const BUTTONS = { 1: 'Middle', 3: 'Mouse4', 4: 'Mouse5' };
-  function captureKey(done) {
+  function captureKey(done, arrows = false) {
     const finish = value => { window.removeEventListener('keydown', key, true); window.removeEventListener('mousedown', mouse, true); done(value); };
     const key = event => {
       if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
@@ -54,7 +54,7 @@ window.UI = (() => {
       const name = /^F\d{1,2}$/.test(c) ? c : /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^Numpad\d$/.test(c) ? `num${c.slice(6)}` : CODES[c];
       if (!name) return;
       // games and typing need these keys; taken globally they would stop working everywhere
-      if (!/^(?:F\d+|num\w+|Insert|Home|End|PageUp|PageDown)$/.test(name) && !event.ctrlKey && !event.altKey) return finish('needs-mod');
+      if (!/^(?:F\d+|num\w+|Insert|Home|End|PageUp|PageDown)$/.test(name) && !(arrows && /^(?:Left|Right|Up|Down)$/.test(name)) && !event.ctrlKey && !event.altKey) return finish('needs-mod');
       finish([event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('+'));
     };
     const mouse = event => {
@@ -64,5 +64,9 @@ window.UI = (() => {
     window.addEventListener('keydown', key, true);
     setTimeout(() => window.addEventListener('mousedown', mouse, true));
   }
-  return {$,host,decorate,bridge,toast,captureKey};
+  const ARROWS = { Left: '←', Right: '→', Up: '↑', Down: '↓' };
+  const keyLabel = k => (k || '').split('+').map(p => ARROWS[p] || p).join('+');
+  // one key, one job: a key given to one job is taken off any other
+  const giveKey = (keys, job, key) => ({ ...Object.fromEntries(Object.entries(keys || {}).map(([j, k]) => [j, key && k === key ? '' : k])), [job]: key });
+  return {$,host,decorate,bridge,toast,captureKey,keyLabel,giveKey};
 })();

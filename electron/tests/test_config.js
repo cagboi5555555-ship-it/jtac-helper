@@ -91,14 +91,20 @@ for (const id of require('../workspace').TYPES) {
   assert.deepStrictEqual(p.data.pilot.jtacs, ['NARCO', '7', 'X'.repeat(40)], 'JTAC callsigns are cleaned');
   p.data.pilot = { pill: 'no', pillAt: 'middle', alwaysListen: 1, bufferSec: 4, engine: 'turbo', keepClips: false };
   p.validate();
-  assert.deepStrictEqual(p.data.pilot, { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, keepClips: false, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '', realtime: false },
+  assert.deepStrictEqual(p.data.pilot, { jtacs: [], pill: true, alwaysListen: false, onlyMine: true, bufferSec: 3, keepClips: false, recordingsDir: '', keys: { record: '', pick1: 'Left', pick2: 'Right' }, audioApp: '', realtime: false },
     'bad pilot settings fall back to safe defaults');
   p.data.pilot = { keys: { record: 'Mouse4', pick1: 'Ctrl+Shift+num5', pick2: 'Mouse9' } }; p.validate();
   assert.deepStrictEqual(p.data.pilot.keys, { record: 'Mouse4', pick1: 'Ctrl+Shift+num5', pick2: '' }, 'mouse buttons and combinations are kept, made-up ones dropped');
   p.data.pilot = { keys: { record: 'Alt+PageDown', pick1: 'Alt+/', pick2: 'Ctrl+Mouse4' } }; p.validate();
   assert.deepStrictEqual(p.data.pilot.keys, { record: 'Alt+PageDown', pick1: 'Alt+/', pick2: '' }, 'a mouse button takes no modifier');
-  p.data.pilot = { keys: { record: 'W', pick1: 'Space', pick2: 'Shift+Up' } }; p.validate();
-  assert.deepStrictEqual(p.data.pilot.keys, { record: '', pick1: '', pick2: '' }, 'game and typing keys need Ctrl or Alt, or they would be taken from every app');
+  p.data.pilot = { keys: { record: 'W', pick1: 'Space', pick2: 'Up' } }; p.validate();
+  assert.deepStrictEqual(p.data.pilot.keys, { record: '', pick1: '', pick2: 'Up' }, 'game and typing keys need Ctrl or Alt, or they would be taken from every app; a plain arrow is fine as a pick key (only taken while the brief shows)');
+  p.data.pilot = { keys: { record: 'Left', pick1: '', pick2: '' } }; p.validate();
+  assert.deepStrictEqual(p.data.pilot.keys, { record: '', pick1: 'Left', pick2: 'Right' }, 'Record never takes a plain arrow; no pick keys falls back to the arrows');
+  p.data.pilot = { keys: { record: 'F9', pick1: 'F9', pick2: 'F10' } }; p.validate();
+  assert.deepStrictEqual(p.data.pilot.keys, { record: 'F9', pick1: '', pick2: 'F10' }, 'a key has one job: Record keeps it');
+  p.data.pilot = { keys: { record: '', pick1: 'F10', pick2: 'F10' } }; p.validate();
+  assert.deepStrictEqual(p.data.pilot.keys, { record: '', pick1: 'F10', pick2: '' }, 'and Pick 1 before Pick 2');
   p.data.pilot = { audioApp: 'ts3client_win64.exe' }; p.validate();
   assert.strictEqual(p.data.pilot.audioApp, 'ts3client_win64.exe', 'an app to listen to');
   p.data.pilot = { audioApp: '..\\evil.bat' }; p.validate();

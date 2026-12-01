@@ -16,6 +16,7 @@ function command(root) {
   return null;
 }
 
+let started = 0;
 function start(root, onEvent) {
   const c = command(root);
   if (!c) return null;
@@ -26,7 +27,9 @@ function start(root, onEvent) {
     buf += d;
     for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
-      try { onEvent(JSON.parse(line)); } catch { /* a stray line from a library */ }
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }  // a stray line from a library
+      try { onEvent(msg); } catch (err) { console.error('[speech] event handler failed:', err); }
     }
   });
   let gone = false;
@@ -35,7 +38,7 @@ function start(root, onEvent) {
   proc.on('error', exit);
   proc.stdin.on('error', () => {});
   const send = (msg) => { if (!gone && proc.stdin.writable) proc.stdin.write(`${JSON.stringify(msg)}\n`); };
-  return { send, stop: () => { send({ cmd: 'quit' }); setTimeout(() => { if (!gone) proc.kill(); }, 1500).unref(); } };
+  return { id: ++started, send, stop: () => { send({ cmd: 'quit' }); setTimeout(() => { if (!gone) proc.kill(); }, 1500).unref(); } };
 }
 
 module.exports = { start, command };

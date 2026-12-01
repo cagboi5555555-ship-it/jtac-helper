@@ -28,7 +28,7 @@ let pillReady = false;
 const speechLib = require('./speech');
 const report = require('./report');
 let speech = null;
-const listening = { working: false, recording: false, startedAt: 0, label: '', jtac: '', heard: '', unsure: {}, questions: [], note: '' };
+const listening = { working: false, recording: false, startedAt: 0, label: '', jtac: '', heard: '', unsure: {}, questions: [], note: '', shown: false };
 let displays = null;
 let saveTimer = null;
 let boardError = '';
@@ -190,7 +190,22 @@ function listenView() {
   const card = activeCard();
   return { recording: listening.recording, startedAt: listening.startedAt, label: listening.label,
     jtac: listening.jtac, jtacs: cfg.data.pilot.jtacs, me: cfg.data.callsigns.aircraft, labels: listenLib.LABELS,
-    heard: listening.heard, unsure: listening.unsure[card.id] || [], note: listening.note, working: listening.working, ask: askView() };
+    heard: listening.heard, unsure: listening.unsure[card.id] || [], note: listening.note, working: listening.working, ask: askView(), island: islandView() };
+}
+
+// the island: a dial over the briefs that were filled, and the brief on screen after a Record until a pick key hides it
+function dialCards() {
+  const m = workspace.mission(board), count = {}, seen = {};
+  for (const c of m.cards) count[c.type] = (count[c.type] || 0) + 1;
+  return m.cards.filter((c) => !c.context?.blank).map((c) => ({ c, n: (seen[c.type] = (seen[c.type] || 0) + 1) }))
+    .filter(({ c }) => filledLines(c).length || c.id === m.activeCardId)
+    .map(({ c, n }) => ({ id: c.id, name: `${BRIEFS[c.type]?.short || c.name}${count[c.type] > 1 ? ` ${n}` : ''}` }));
+}
+function islandView() {
+  const list = dialCards(), card = activeCard(), latest = boardlib.latestOf(card.writes), unsure = listening.unsure[card.id] || [];
+  const plan = PLAN_BRIEFS.includes(card.type) ? planRows().map((r) => latest.get(r.key)?.value).filter(Boolean).join(' · ') : '';
+  const rows = rowsFor(card.type).map((r) => ({ n: r.number, v: latest.get(r.key)?.value || '', u: unsure.includes(r.key) })).filter((r) => r.v || /^d$/.test(r.n));
+  return { dial: list.map((c) => c.name), at: list.findIndex((c) => c.id === card.id), shown: listening.shown, plan, rows, keys: [cfg.data.pilot.keys.pick1, cfg.data.pilot.keys.pick2], room: windows.pillRoom(displays.main.workArea) };
 }
 
 function askView() {
@@ -203,10 +218,13 @@ function askView() {
 
 // keys work while the game is in front; the pick keys only while the pill is asking, so they are not taken from the game
 const keyWarned = new Set();
+let keysBound = '';
 function registerKeys() {
+  const keys = cfg.data.pilot.keys, bound = JSON.stringify([pilotOn() && keys, !!(pillWin && (listening.questions.length || listening.shown)), speech?.id]);
+  if (bound === keysBound) return;
+  keysBound = bound;
   globalShortcut.unregisterAll();
   if (!pilotOn()) return;
-  const keys = cfg.data.pilot.keys;
   const buttons = {};
   // mouse buttons are not shortcuts to Windows: the speech sidecar watches them and reports a press
   const bind = (key, action) => {
@@ -217,7 +235,7 @@ function registerKeys() {
     if (!ok && !keyWarned.has(key)) { keyWarned.add(key); hostLog(`key ${key} could not be used (taken by another app)`); }
   };
   bind(keys.record, 'record');
-  if (listening.questions.length) { bind(keys.pick1, 'pick1'); bind(keys.pick2, 'pick2'); }
+  if (pillWin && (listening.questions.length || listening.shown)) { bind(keys.pick1, 'pick1'); bind(keys.pick2, 'pick2'); }
   if (speech) speech.send({ cmd: 'buttons', map: buttons });
 }
 
@@ -225,7 +243,6 @@ function pushListen() {
   const view = listenView();
   toBoard('setListen', view);
   registerKeys();
-  if (pillWin && !pillWin.isDestroyed()) pillWin.setBounds(windows.pillBounds(displays.main, cfg.data.pilot.pillAt, !!view?.ask));
   if (pillReady && pillWin && !pillWin.isDestroyed()) pillWin.webContents.send('jtac', { fn: 'setListen', args: [view] });
 }
 
@@ -242,7 +259,7 @@ function speechConfig() {
 const lastPress = {};
 function onSpeech(msg) {
   if (msg.event === 'ready') { speechConfig(); speech?.send({ cmd: 'warm' }); hostLog(`speech ready: ${msg.device}`); return; }
-  if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || ''); return; }
+  if (msg.event === 'heard') { listening.working = false; heardDone(msg.heard || '', msg.hint || ''); return; }
   if (msg.event === 'apps') { toBoard('setApps', msg.apps || []); return; }
   if (msg.event === 'device') { hostLog(`speech device: ${msg.device}`); return; }
   if (msg.event === 'device_error') { hostLog(`speech device change failed: ${msg.detail}`); return; }
@@ -278,12 +295,13 @@ function onSpeech(msg) {
 }
 
 function ensureSpeech() {
-  if (!speech && pilotOn()) speech = speechLib.start(APP_ROOT, onSpeech);
+  // an engine that was stopped keeps talking for a moment: only the running one is listened to
+  if (!speech && pilotOn()) { const s = speechLib.start(APP_ROOT, (msg) => { if (speech === s) onSpeech(msg); }); speech = s; }
   return speech;
 }
 
-function heardDone(heard) {
-  const result = listenLib.parse(heard, { me: cfg.data.callsigns.aircraft, jtacs: cfg.data.pilot.jtacs });
+function heardDone(heard, hint) {
+  const result = listenLib.parse(heard, { me: cfg.data.callsigns.aircraft, jtacs: cfg.data.pilot.jtacs, hint });
   const made = listenLib.fill(workspace, board, result, listening.jtac, hhmm());
   hostLog(`heard ${heard.length} characters, filled ${made.length} card(s): ${heard.slice(0, 300)}`);
   for (const m of made) listening.unsure[m.id] = m.unsure;
@@ -292,7 +310,7 @@ function heardDone(heard) {
   if (asked.length) setTimeout(() => { if (listening.questions === asked) { listening.questions = []; pushListen(); } }, 60000).unref();
   listening.note = made.length ? `Filled ${made.length} card${made.length > 1 ? 's' : ''}` : heard ? 'Nothing I could place' : 'Heard nothing';
   listening.heard = heard;
-  listening.label = '';
+  listening.shown = made.length > 0;
   if (made.length) workspace.mission(board).activeCardId = made[made.length - 1].id;
   showActiveCard();
   toBoard('setStatus', made.length ? `Filled ${made.length} card${made.length > 1 ? 's' : ''}. Check the yellow rows.` : heard ? 'Nothing I could place. See What I heard.' : 'Heard nothing. Is the game sound on this PC?');
@@ -303,9 +321,8 @@ function applyRole() {
   if (pilotOn()) { ensureSpeech(); speechConfig(); } else if (speech) { speech.stop(); speech = null; }
   if (!listening.jtac || !cfg.data.pilot.jtacs.includes(listening.jtac)) listening.jtac = cfg.data.pilot.jtacs[0] || '';
   const wantPill = pilotOn() && cfg.data.pilot.pill;
-  if (wantPill && pillWin) pillWin.setBounds(windows.pillBounds(displays.main, cfg.data.pilot.pillAt));
   if (wantPill && !pillWin) {
-    pillWin = windows.createPill(APP_ROOT, displays.main, cfg.data.pilot.pillAt);
+    pillWin = windows.createPill(APP_ROOT, displays.main);
     pillWin.webContents.on('did-start-loading', () => { pillReady = false; });
     pillWin.on('closed', () => { pillWin = null; pillReady = false; });
     if (!headless) pillWin.once('ready-to-show', () => pillWin.showInactive());
@@ -647,9 +664,10 @@ const HOST = {
       pushCards();
       if (card.id === activeCard().id) {
         pushHistoryState();
-        if (at) toBoard('setLine', key, workspace.valueOf(card, key), at);
+        toBoard('setLine', key, workspace.valueOf(card, key), at);
       }
       if (smartOn()) pushSmart();
+      if (pilotOn()) pushListen();  // the island shows the row as it is now
     }
     return result;
   },
@@ -671,16 +689,39 @@ const HOST = {
         pushListen();
         return { ok: false, reason: 'no_engine' };
       }
-      Object.assign(listening, { recording: true, startedAt: Date.now(), questions: [], note: '' });
+      Object.assign(listening, { recording: true, startedAt: Date.now(), questions: [], note: '', shown: false });
       speech.send({ cmd: 'start' });
       const began = listening.startedAt;
       setTimeout(() => { if (listening.recording && listening.startedAt === began) HOST.listen('toggle'); }, 290000).unref();
       hostLog('record');
     } else if (action === 'toggle') {
-      Object.assign(listening, { recording: false, working: true, note: 'Working it out…' });
+      const hint = listening.label;  // the label goes with its own recording: the next Record may start before this one is text
+      Object.assign(listening, { recording: false, working: true, note: 'Working it out…', label: '' });
       const d = new Date(), two = (n) => String(n).padStart(2, '0');
       const save = cfg.data.pilot.keepClips ? path.join(recordingsDir(), `clip-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.wav`) : '';
-      speech?.send({ cmd: 'stop', save });
+      speech?.send({ cmd: 'stop', save, hint });
+    } else if (action === 'pick' && [0, 1, -1].includes(value) && !listening.questions.length && listening.shown) {
+      // pick 1 steps back through the briefs on the dial (round to the newest), pick 2 hides the brief
+      if (value === 0) return HOST.listen('card', -1);
+      listening.shown = false;
+    } else if (action === 'hide') {
+      listening.shown = false;
+    } else if (action === 'card' && (value === 1 || value === -1)) {
+      // the dial goes round: past the last brief comes the first again
+      // a card off the dial (the always-there check-in): back is the last brief, forward the first
+      const list = dialCards(), at = list.findIndex((c) => c.id === activeCard().id);
+      const next = at < 0 ? list[value > 0 ? 0 : list.length - 1] : list.length > 1 && list[(at + value + list.length) % list.length];
+      if (!next) return { ok: true };
+      workspace.mission(board).activeCardId = next.id;
+      listening.shown = true;  // turning the dial to a brief opens it; only hide closes it
+      showActiveCard();
+      return { ok: true };
+    } else if (action === 'size' && value && Number.isFinite(value.w) && Number.isFinite(value.h)) {
+      if (pillWin && !pillWin.isDestroyed()) pillWin.setBounds(windows.pillBounds(displays.main, value));
+      return { ok: true };
+    } else if (action === 'hover') {
+      if (pillWin && !pillWin.isDestroyed()) pillWin.setIgnoreMouseEvents(!value, { forward: true });
+      return { ok: true };
     } else if (action === 'pick' && [0, 1, -1].includes(value) && listening.questions.length) {
       const q = listening.questions.shift(), card = cardById(q.id);
       if (card && value >= 0) {
@@ -730,9 +771,12 @@ const HOST = {
     if (pick.canceled || !ensureSpeech()) return { ok: false };
     fs.mkdirSync(recordingsDir(), { recursive: true });
     for (const from of pick.filePaths.slice(0, 20)) {
-      const name = `${path.basename(from, path.extname(from)).replace(/[^\w .-]/g, '_').slice(0, 100) || 'clip'}.wav`;
-      const to = path.join(recordingsDir(), name);
-      if (path.resolve(from).toLowerCase() !== path.resolve(to).toLowerCase()) fs.copyFileSync(from, to);
+      const base = path.basename(from, path.extname(from)).replace(/[^\w .-]/g, '_').slice(0, 100) || 'clip';
+      let to = path.join(recordingsDir(), `${base}.wav`);
+      if (path.resolve(from).toLowerCase() !== path.resolve(to).toLowerCase()) {
+        for (let n = 2; fs.existsSync(to); n += 1) to = path.join(recordingsDir(), `${base} ${n}.wav`);  // never over a recording already there
+        try { fs.copyFileSync(from, to); } catch (err) { hostLog(`recording not added: ${err.message}`); toBoard('setStatus', `Could not add ${path.basename(from)}.`); continue; }
+      }
       speech.send({ cmd: 'file', path: to });
     }
     toBoard('setRecordings', listRecordings(), recordingsDir());
@@ -817,7 +861,7 @@ const HOST = {
     if (typeof view.checkUpdates === 'boolean') incoming.checkUpdates = view.checkUpdates;
     if (view.setupDone === true) incoming.setupDone = true;
     if (view.pilot && typeof view.pilot === 'object' && !Array.isArray(view.pilot)) {
-      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'pillAt', 'alwaysListen', 'onlyMine', 'bufferSec', 'keepClips', 'recordingsDir', 'keys', 'audioApp', 'realtime']
+      incoming.pilot = Object.fromEntries(['jtacs', 'pill', 'alwaysListen', 'onlyMine', 'bufferSec', 'keepClips', 'recordingsDir', 'keys', 'audioApp', 'realtime']
         .filter((k) => Object.hasOwn(view.pilot, k)).map((k) => [k, view.pilot[k]]));
     }
     if (view.smart && typeof view.smart === 'object') {
@@ -870,7 +914,7 @@ function start() {
     screen.on(event, () => {
       displays = windows.pickDisplays();
       windows.ensureVisible(boardWin);
-      if (pillWin && !pillWin.isDestroyed()) pillWin.setBounds(windows.pillBounds(displays.main, cfg.data.pilot.pillAt));
+      if (pillWin && !pillWin.isDestroyed()) { const b = pillWin.getBounds(); pillWin.setBounds(windows.pillBounds(displays.main, { w: b.width, h: b.height })); pushListen(); }
     });
   }
 }

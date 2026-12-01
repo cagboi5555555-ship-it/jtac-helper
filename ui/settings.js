@@ -30,19 +30,19 @@
   const showPicks = (id, value) => document.querySelectorAll(`#${id} [data-value]`).forEach(b => { const on = String(b.dataset.value === String(value)); b.setAttribute('aria-checked', on); b.setAttribute('aria-pressed', on); });
   const pilotSwitches = [['pilot-pill', 'pill'], ['pilot-always', 'alwaysListen'], ['pilot-mine', 'onlyMine'], ['pilot-keep', 'keepClips'], ['pilot-realtime', 'realtime']];
   pilotSwitches.forEach(([id, key]) => $(id).addEventListener('click', () => { pilot[key] = !pilot[key]; showSwitch(id, pilot[key]); host('saveConfig', { pilot: { [key]: pilot[key] } }); }));
-  [['pilot-pill-at', 'pillAt', String], ['pilot-buffer', 'bufferSec', Number]].forEach(([id, key, cast]) =>
+  [['pilot-buffer', 'bufferSec', Number]].forEach(([id, key, cast]) =>
     document.querySelectorAll(`#${id} [data-value]`).forEach(b => b.addEventListener('click', () => { pilot[key] = cast(b.dataset.value); showPicks(id, b.dataset.value); host('saveConfig', { pilot: { [key]: pilot[key] } }); })));
   [['start-windows', 'startWithWindows'], ['check-updates', 'checkUpdates']].forEach(([id, key]) => $(id).addEventListener('click', () => { app[key] = !app[key]; showSwitch(id, app[key]); host('saveConfig', { [key]: app[key] }); }));
   document.querySelectorAll('#text-scale [data-value]').forEach(b => b.addEventListener('click', () => { showPicks('text-scale', b.dataset.value); host('setViewPreferences', { textScale: Number(b.dataset.value) }); }));
   const KEY_NAMES = { record: 'Record', pick1: 'Pick 1', pick2: 'Pick 2' };
-  const showKeys = () => document.querySelectorAll('#pilot-keys [data-key]').forEach(b => { b.textContent = `${KEY_NAMES[b.dataset.key]} · ${pilot.keys?.[b.dataset.key] || '—'}`; b.removeAttribute('aria-pressed'); });
+  const showKeys = () => document.querySelectorAll('#pilot-keys [data-key]').forEach(b => { b.textContent = `${KEY_NAMES[b.dataset.key]} · ${UI.keyLabel(pilot.keys?.[b.dataset.key]) || '—'}`; b.removeAttribute('aria-pressed'); });
   document.querySelectorAll('#pilot-keys [data-key]').forEach(b => b.addEventListener('click', () => {
     showKeys(); b.textContent = 'Press a key…'; b.setAttribute('aria-pressed', 'true');
     captureKey(key => {
       if (key === 'needs-mod') toast('Add Ctrl or Alt to that key. On its own it would stop working in the game and everywhere else.');
-      else if (key !== null) { pilot.keys = { ...pilot.keys, [b.dataset.key]: key }; host('saveConfig', { pilot: { keys: pilot.keys } }); }
+      else if (key !== null) { pilot.keys = window.UI.giveKey(pilot.keys, b.dataset.key, key); host('saveConfig', { pilot: { keys: pilot.keys } }); }
       showKeys();
-    });
+    }, b.dataset.key !== 'record');
   }));
   let appList = [];
   const appName = a => (a.title && a.title.length <= 40 ? a.title : a.exe.replace(/\.exe$/i, ''));
@@ -71,7 +71,7 @@
       smart = { ...(value?.smart || {}) }; showSwitch('smart-enabled', !!smart.enabled); showSwitch('smart-airframe', smart.airframeInCallsign !== false);
       role = value?.role === 'pilot' ? 'pilot' : 'jtac'; pilot = { ...(value?.pilot || {}) }; $('jtacs').value = (pilot.jtacs || []).join('\n'); showRole();
       pilotSwitches.forEach(([id, key]) => showSwitch(id, !!pilot[key]));
-      showPicks('pilot-pill-at', pilot.pillAt); showPicks('pilot-buffer', pilot.bufferSec); showKeys(); showApps(); if (role === 'pilot') host('audioApps');
+      showPicks('pilot-buffer', pilot.bufferSec); showKeys(); showApps(); if (role === 'pilot') host('audioApps');
       app = { startWithWindows: !!value?.startWithWindows, checkUpdates: value?.checkUpdates !== false };
       $('rec-dir').textContent = value?.recordingsDir || '';
       showSwitch('start-windows', app.startWithWindows); showSwitch('check-updates', app.checkUpdates); showPicks('text-scale', value?.textScale ?? 1);

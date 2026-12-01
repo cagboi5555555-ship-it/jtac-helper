@@ -56,7 +56,7 @@ Windows 10 or 11, 64-bit.
 removes rows. Each row has a guide (the hint in the empty row) and a type: text, grid or numbers.
 **Reset to default** puts a built-in brief back. **+ → Make your own brief** builds a new card type
 the same way; **Delete brief** removes one you made, with its cards. Text on a row you removed stays
-in the card and comes back if you put the row back.
+in the card and comes back if you put the row back before closing the app.
 
 ## Smart check-in (experimental)
 
@@ -69,13 +69,13 @@ line, and threats and abort codes under remarks.
 
 ## Pilot mode (preview)
 
-Settings → **I am the: Pilot**. Add your callsign and the JTACs who call you in. A **Record** bar appears on the kneeboard and a small pill sits top right, on top of the game. Press Record when a brief starts and Stop when it ends; the game plan and 9-line fill in, unsure rows are marked yellow, and **What I heard** shows the transcript. Click the JTAC name to switch JTAC. Something wrong? **Settings → Send a problem → Make report** puts one file on your Desktop; drag it into Discord. A single recording: **Review → Share this recording**. **Recordings → Add recording…** takes anyone's WAV clip, turns it into text and lists it for review. Speech recognition runs on your PC: the first start downloads the speech model (about 1.6 GB), and a 30 s brief takes about 10 s to turn into text.
+Settings → **I am the: Pilot**. Add your callsign and the JTACs who call you in. A **Record** bar appears on the kneeboard and a small pill sits top middle, on top of the game. Press Record when a brief starts and Stop when it ends; the game plan and 9-line fill in, unsure rows are marked yellow, and **What I heard** shows the transcript. Click the JTAC name to switch JTAC. Something wrong? **Settings → Send a problem → Make report** puts one file on your Desktop; drag it into Discord. A single recording: **Review → Share this recording**. **Recordings → Add recording…** takes anyone's WAV clip, turns it into text and lists it for review. Speech recognition runs on your PC: the first start downloads the speech model (about 1.6 GB), and a 30 s brief takes about 10 s to turn into text.
 
 ## Settings
 
 - **Mission identity:** JTAC or Pilot, your callsign, the JTACs who call you in.
 - **Smart check-in** (experimental).
-- **Pilot:** show or hide the pill, and where it sits (top left / centre / right). Speech: audio kept before you press (so Record can come after the brief starts), keep recordings. The speech model is picked for your PC by itself. Always listening and only my briefs are saved for later.
+- **Pilot:** show or hide the pill, keys for Record and the two picks. Speech: audio kept before you press (so Record can come after the brief starts), keep recordings. The speech model is picked for your PC by itself. Always listening and only my briefs are saved for later.
 - **App:** text size, start with Windows, check for updates on start, **Check now**, **Open data folder** (for backups).
 
 ## Your data

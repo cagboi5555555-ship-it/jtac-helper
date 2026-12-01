@@ -10,7 +10,7 @@ process.stdin.on('data', (d) => {
   for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
     const msg = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
     if (msg.cmd === 'start') say({ event: 'recording' });
-    if (msg.cmd === 'stop') setTimeout(() => say({ event: 'heard', heard: SAMPLE_HEARD, words: [], seconds: 30, file: '' }), 50);
+    if (msg.cmd === 'stop') setTimeout(() => say({ event: 'heard', heard: SAMPLE_HEARD, words: [], seconds: 30, file: '', hint: msg.hint || '' }), 50);
     if (msg.cmd === 'quit') process.exit(0);
   }
 });

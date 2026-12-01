@@ -9,7 +9,8 @@
     smart: null, at: new Map(), listen: null, targets: null
   };
   const CAS_BRIEFS = ['ccaFiveLine', 'casNineLine'];
-  const PLAN_SHORT = { gp1: 'Type', gp2: 'Method', gp3: 'Ordnance', gp4: 'Interval', gp5: 'Targets', gp6: 'Intent' };
+  const PLAN_SHORT = { gp1: 'Type', gp2: 'Method', gp3: 'Ordnance', gp4: 'Interval', gp5: 'Targets', gp6: 'Notes' };
+  const PLAN_HINT = { gp1: '1/2/3', gp2: 'BOT/BOC', gp6: 'Anything else' };
   const MARK_ROW = { ccaFiveLine: 'c4', casNineLine: 'n7' }, REMARKS_ROW = { ccaFiveLine: 'c5', casNineLine: 'n10' };
   let titleTimer, contextTimer;
   const landTimers = new Map();
@@ -76,7 +77,7 @@
     const previous = state.values.get(key), next = value || '';
     state.values.set(key, next);
     const planInput = document.querySelector(`#plan-fields input[data-key="${CSS.escape(key)}"]`);
-    if (planInput) { if (document.activeElement !== planInput) planInput.value = next; return; }
+    if (planInput) { if (document.activeElement !== planInput) planInput.value = next; if (next) planInput.closest('label').hidden = false; return; }
     const row = field(key); if (!row) return;
     const area = input(key), read = display(key), isTyping = document.activeElement === area;
     if (!isTyping && !state.drafts.has(keyFor(key))) {
@@ -193,7 +194,7 @@
       });
       area.addEventListener('blur', () => {
         const draft = state.drafts.get(keyFor(row.key));
-        if (draft !== undefined) { idsFor(row.key).forEach(id => host('editLine', row.key, draft, id)); state.drafts.delete(keyFor(row.key)); }
+        if (draft !== undefined) { state.values.set(row.key, draft.trim()); idsFor(row.key).forEach(id => host('editLine', row.key, draft, id)); state.drafts.delete(keyFor(row.key)); }
         state.editing = null; setTimeout(foldRows);
       });
       area.addEventListener('keydown', event => {
@@ -212,8 +213,10 @@
       const label = document.createElement('label'); label.className = 'plan-field';
       label.innerHTML = '<span></span><input spellcheck="false" maxlength="300">';
       label.querySelector('span').textContent = PLAN_SHORT[row.key] || row.label;
-      const box = label.querySelector('input'); box.dataset.key = row.key; box.placeholder = row.placeholder.split(/[;(,·]/)[0].trim();
-      box.value = state.values.get(row.key) || ''; box.setAttribute('aria-label', `Game plan: ${row.label}`);
+      const box = label.querySelector('input'); box.dataset.key = row.key; box.placeholder = PLAN_HINT[row.key] || row.placeholder.split(/[;(,·]/)[0].trim();
+      box.value = state.values.get(row.key) || '';
+      box.setAttribute('aria-label', `Game plan: ${row.label}`);
+      label.hidden = ['gp3', 'gp4', 'gp5'].includes(row.key) && !box.value;  // only what was said; the rest goes in Notes
       box.addEventListener('input', () => { if (narrow()) upper(box); });
       box.addEventListener('change', () => idsFor(row.key).forEach(id => host('editLine', row.key, box.value, id)));
       box.addEventListener('keydown', event => { if (event.key === 'Enter') box.blur(); if (event.key === 'Escape') { box.value = state.values.get(row.key) || ''; box.blur(); } });
@@ -237,7 +240,7 @@
   let listenTimer = 0;
   function renderListen() {
     const l = state.listen; $('listen').hidden = !l; if (!l) { $('heard').hidden = true; clearInterval(listenTimer); return; }
-    $('listen').classList.toggle('recording', l.recording);
+    $('listen').classList.toggle('recording', l.recording); $('listen').classList.toggle('noted', !!(l.working || l.note));
     $('record').setAttribute('aria-pressed', String(l.recording)); $('record').lastChild.textContent = l.recording ? 'Stop' : 'Record';
     $('listen-jtac').textContent = l.jtac || '';
     const labels = $('listen-labels'); labels.replaceChildren();
@@ -345,8 +348,12 @@
   const byGroup = (a, b) => (GROUPS.indexOf(groupOf(a)) - GROUPS.indexOf(groupOf(b))) || (b.blank - a.blank);
   function renderTabs() {
     const root = $('tabs'), seen = new Map(); root.replaceChildren();
-    const cards = (state.smart ? [...state.cards].sort(byGroup) : state.cards);
+    const all = (state.smart ? [...state.cards].sort(byGroup) : state.cards);
+    // a pilot only needs the briefs that were filled: the rest wait behind "+ n more"
+    const few = state.listen && !state.allTabs ? all.filter(c => c.filled || c.id === state.cardId) : all;
+    const cards = few.length < all.length - 1 ? few : all;
     let group = null, set = root;
+    all.forEach(c => { const n = (seen.get(c.type) || 0) + 1; seen.set(c.type, n); c.n = n; });
     cards.forEach(c => {
       if (state.smart && groupOf(c) !== group) {
         group = groupOf(c);
@@ -355,7 +362,7 @@
         const head = document.createElement('span'); head.className = 'tab-head'; head.appendChild(label);
         set.appendChild(head); root.appendChild(set); set.head = head;
       }
-      const def = state.defs[c.type] || {}, n = (seen.get(c.type) || 0) + 1; seen.set(c.type, n);
+      const def = state.defs[c.type] || {}, n = c.n;
       const many = state.cards.filter(o => o.type === c.type).length > 1;
       const tab = document.createElement('button'); tab.type = 'button'; tab.className = 'tab'; tab.title = c.name;
       if (state.smart && c.blank) { tab.textContent = 'Check-in'; tab.classList.add('add-aircraft'); tab.title = 'Always-there check-in'; }
@@ -364,6 +371,12 @@
       tab.addEventListener('click', () => { if (state.smart && c.blank) state.focusCallsign = true; host('selectCard', c.id); });
       (set.head?.childElementCount === 1 ? set.head : set).appendChild(tab);
     });
+    if (state.listen && (cards !== all || state.allTabs)) {
+      const more = document.createElement('button'); more.type = 'button'; more.className = 'tab tab-more';
+      more.textContent = state.allTabs ? 'Fewer' : `+ ${all.length - few.length} more`;
+      more.addEventListener('click', () => { state.allTabs = !state.allTabs; renderTabs(); });
+      root.appendChild(more);
+    }
     fitSoon();
   }
   function renderPicker() {
@@ -507,7 +520,7 @@
   });
 
   // first start: who you are, your callsign, keys and pill (pilots), text size
-  const setup = { step: 0, role: 'jtac', keys: { record: '', pick1: '', pick2: '' }, pill: 'right', scale: 1 };
+  const setup = { step: 0, role: 'jtac', keys: { record: '', pick1: 'Left', pick2: 'Right' }, pill: 'on', scale: 1 };
   const KEY_NAMES = { record: 'Record', pick1: 'Pick 1', pick2: 'Pick 2' };
   const setupSteps = () => setup.role === 'pilot' ? [0, 1, 2, 3] : [0, 1, 3];
   const press = (sel, on) => document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(on(b))));
@@ -522,7 +535,7 @@
     press('.setup-role', b => b.dataset.role === setup.role);
     press('#setup-pill .pick', b => b.dataset.pill === setup.pill);
     press('#setup-scale .pick', b => Number(b.dataset.scale) === setup.scale);
-    document.querySelectorAll('#setup-keys .pick').forEach(b => { b.textContent = `${KEY_NAMES[b.dataset.key]} · ${setup.keys[b.dataset.key] || '—'}`; b.removeAttribute('aria-pressed'); });
+    document.querySelectorAll('#setup-keys .pick').forEach(b => { b.textContent = `${KEY_NAMES[b.dataset.key]} · ${UI.keyLabel(setup.keys[b.dataset.key]) || '—'}`; b.removeAttribute('aria-pressed'); });
   }
   function finishSetup() {
     const callsign = $('setup-callsign').value.trim().toUpperCase(), pilot = setup.role === 'pilot';
@@ -531,7 +544,7 @@
     if (callsign) callsigns[pilot ? 'aircraft' : 'mine'] = callsign;
     if (pilot && jtacs[0]) callsigns.mine = jtacs[0];
     host('saveConfig', { role: setup.role, setupDone: true, ...(Object.keys(callsigns).length ? { callsigns } : {}),
-      ...(pilot ? { pilot: { jtacs, keys: setup.keys, pill: setup.pill !== 'off', ...(setup.pill !== 'off' ? { pillAt: setup.pill } : {}) } } : {}) });
+      ...(pilot ? { pilot: { jtacs, keys: setup.keys, pill: setup.pill !== 'off' } } : {}) });
     host('setViewPreferences', { textScale: setup.scale });
     $('setup').close();
   }
@@ -542,9 +555,9 @@
     showSetup(); b.textContent = 'Press a key…'; b.setAttribute('aria-pressed', 'true');
     captureKey(key => {
       if (key === 'needs-mod') toast('Add Ctrl or Alt to that key. On its own it would stop working in the game and everywhere else.');
-      else if (key !== null) setup.keys[b.dataset.key] = key;
+      else if (key !== null) setup.keys = UI.giveKey(setup.keys, b.dataset.key, key);
       showSetup();
-    });
+    }, b.dataset.key !== 'record');
   }));
   $('setup-next').addEventListener('click', () => { if (setup.step === setupSteps().length - 1) finishSetup(); else { setup.step += 1; showSetup(); } });
   $('setup-back').addEventListener('click', () => { setup.step = Math.max(0, setup.step - 1); showSetup(); });
@@ -605,7 +618,10 @@
     },
     setLine(key, value, at) { if (at) state.at.set(key, at); updateField(key, value); },
     setHistoryState(history) { state.history = history || {}; $('undo').disabled = !state.history.canUndo; $('redo').disabled = !state.history.canRedo; },
-    resetBoard() { state.values.clear(); state.drafts.clear(); state.at.clear(); state.current = ''; $('fields').replaceChildren(); },
+    resetBoard() {
+      // a row being typed is saved first: the island can change the card mid-word
+      for (const [k, v] of state.drafts) { const at = k.lastIndexOf(':'); host('editLine', k.slice(at + 1), v, k.slice(0, at)); }
+      state.values.clear(); state.drafts.clear(); state.at.clear(); state.current = ''; $('fields').replaceChildren(); },
     setSaveError(error) { const el = $('save-error'); el.textContent = error ? 'Changes could not be saved' : ''; el.hidden = !error; if (error) toast('Changes could not be saved. Check disk access.', 'error'); }
   });
   decorate(); updateBodyClasses();

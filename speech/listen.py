@@ -60,17 +60,18 @@ class Capture:
     def watch(self):
         last = None
         while True:
-            if self.helper and self.helper.poll() is not None:
-                self.helper, self.pid = None, 0
-            if self.app and not self.helper:
+            h = self.helper  # pick() and follow_default() clear it from other threads
+            if h and h.poll() is not None:
+                self.helper, self.pid, h = None, 0, None
+            if self.app and not h:
                 found = next((a for a in apps() if a['exe'].lower() == self.app.lower()), None)
                 if found:
                     self.pid = found['pid']
                     self.helper = subprocess.Popen([str(HELPER), str(self.pid), str(self.rate), str(self.channels)], stdout=subprocess.PIPE,
                                                    stderr=subprocess.DEVNULL, creationflags=QUIET)
                     threading.Thread(target=self.read, args=(self.helper,), daemon=True).start()
-            elif not self.app and self.helper:
-                self.helper.kill(); self.helper, self.pid = None, 0
+            elif not self.app and h:
+                h.kill(); self.helper, self.pid = None, 0
             now = (self.app, bool(self.helper))
             if now != last:
                 say(event='source', app=self.app, live=bool(self.helper)); last = now
@@ -87,8 +88,9 @@ class Capture:
     def pick(self, app):
         if app != self.app:
             self.app = app
-            if self.helper:
-                self.helper.kill(); self.helper = None
+            h, self.helper = self.helper, None
+            if h:
+                h.kill()
 
     def take(self, data):
         now = time.monotonic()
@@ -139,15 +141,17 @@ class Capture:
         except Exception:
             pass
         self.pa, self.name = pa, dev['name']
-        if self.helper:
-            self.helper.kill(); self.helper = None  # restarted by watch() in the new format
+        h, self.helper = self.helper, None
+        if h:
+            h.kill()  # restarted by watch() in the new format
         say(event='device', device=self.name)
 
     def stop(self):
+        # the recording as it is at Stop, with its format: the next Record may start before it is turned into text
         with self.lock:
-            data = b''.join(c for _t, c in self.chunks)
+            items = [c for _t, c in self.chunks]
             self.started = None
-        return data
+            return items, self.rate, self.channels
 
 
 def to16k(pcm, rate, channels):
@@ -278,8 +282,13 @@ class Live:
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
-    def pull(self):
-        data, self.n = self.cap.since(self.n)
+    def pull(self, items=None):
+        if items is not None:
+            data, self.n = b''.join(items[self.n:]), len(items)
+        elif self.running:
+            data, self.n = self.cap.since(self.n)
+        else:
+            return
         data = self.leftover + data
         cut = len(data) - len(data) % (2 * self.channels)
         self.leftover = data[cut:]
@@ -315,10 +324,10 @@ class Live:
         self.words += new
         self.done += max(1, int(upto * 16000))
 
-    def finish(self):
+    def finish(self, items):
         self.running = False
         self.thread.join()
-        self.pull()
+        self.pull(items)
         self.step(final=True)
         return self.words, len(self.clip) / 16000
 
@@ -376,24 +385,22 @@ def main():
     buttons = Buttons()
     live = None
 
-    def finish(save, live):
+    def finish(save, hint, live, items, rate, channels):
         with busy:
             try:
+                pcm = b''.join(items)
                 if live:  # real time (experimental): only the rest is left to turn into text
-                    words, seconds = live.finish()
-                    pcm = cap.stop()
+                    words, seconds = live.finish(items)
                 else:  # the default: the whole recording at once, after Stop
-                    pcm = cap.stop()
-                    _heard, words, seconds = ear.hear(pcm, cap.rate, cap.channels, cfg) if pcm else ('', [], 0)
+                    _heard, words, seconds = ear.hear(pcm, rate, channels, cfg) if pcm else ('', [], 0)
                 if seconds < 2:
                     words = []  # a tap, not a brief
                 heard = ' '.join(w['w'] for w in words)
                 file = ''
                 if save and pcm:
-                    save_clip(save, pcm, cap.rate, cap.channels, heard, words, seconds); file = save
-                say(event='heard', heard=heard, words=words, seconds=round(seconds, 1), file=file)
+                    save_clip(save, pcm, rate, channels, heard, words, seconds); file = save
+                say(event='heard', heard=heard, words=words, seconds=round(seconds, 1), file=file, hint=hint)
             except Exception as e:
-                cap.stop()
                 say(event='error', reason='transcribe', detail=str(e))
 
     for line in sys.stdin:
@@ -411,7 +418,9 @@ def main():
         elif cmd == 'start':
             cap.start(); live = Live(ear, cap, cfg) if cfg.get('realtime') else None; say(event='recording')
         elif cmd == 'stop':
-            threading.Thread(target=finish, args=(msg.get('save') or '', live), daemon=True).start()
+            if live:
+                live.running = False
+            threading.Thread(target=finish, args=(msg.get('save') or '', msg.get('hint') or '', live, *cap.stop()), daemon=True).start()
             live = None
         elif cmd == 'apps':
             threading.Thread(target=lambda: say(event='apps', apps=apps()), daemon=True).start()

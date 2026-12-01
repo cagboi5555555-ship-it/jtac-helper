@@ -5,6 +5,7 @@ const path = require('path');
 const { TYPES: BRIEF_IDS, DEFAULT_TYPE } = require('./workspace');
 
 // a global shortcut takes its key from every app, so keys games and typing use (letters, digits, space, arrows, symbols) need Ctrl or Alt
+const ARROW = /^(?:Left|Right|Up|Down)$/;
 const KEY = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:F(?:[1-9]|1[0-9]|2[0-4])|num[0-9]|num(?:add|sub|mult|div|dec)|Insert|Home|End|PageUp|PageDown)$|^(?:Ctrl|Alt)\+(?:(?:Ctrl|Alt|Shift)\+){0,2}(?:[A-Z0-9]|Space|Up|Down|Left|Right|[`=[\];',./\\-])$|^(?:Middle|Mouse4|Mouse5)$/;
 const DEFAULTS = {
   version: 1,
@@ -16,7 +17,7 @@ const DEFAULTS = {
   checkUpdates: true,
   setupDone: false,
   role: 'jtac',
-  pilot: { jtacs: [], pill: true, pillAt: 'right', alwaysListen: false, onlyMine: true, bufferSec: 15, keepClips: true, recordingsDir: '', keys: { record: '', pick1: '', pick2: '' }, audioApp: '', realtime: false },
+  pilot: { jtacs: [], pill: true, alwaysListen: false, onlyMine: true, bufferSec: 3, keepClips: true, recordingsDir: '', keys: { record: '', pick1: 'Left', pick2: 'Right' }, audioApp: '', realtime: false },
   smart: { enabled: false, airframeInCallsign: true, ordnance: ['Hydra 70', '30 mm M230', 'AGM-114'],
     capabilities: ['Laser', 'IR pointer', 'FLIR'], roster: {} }
 };
@@ -100,13 +101,18 @@ class Config {
     d.setupDone = d.setupDone === true;
     const p = isObject(d.pilot) ? d.pilot : {};
     d.pilot = { jtacs: words(p.jtacs, 10).map((v) => v.toUpperCase()), pill: p.pill !== false,
-      pillAt: ['left', 'center', 'right'].includes(p.pillAt) ? p.pillAt : 'right', alwaysListen: p.alwaysListen === true,
-      onlyMine: p.onlyMine !== false, bufferSec: [10, 15, 30, 60].includes(p.bufferSec) ? p.bufferSec : 15,
+      alwaysListen: p.alwaysListen === true,
+      onlyMine: p.onlyMine !== false, bufferSec: [3, 10, 30, 60].includes(p.bufferSec) ? p.bufferSec : 3,  // 15 was the old default: it becomes 3
       keepClips: p.keepClips !== false,
       recordingsDir: typeof p.recordingsDir === 'string' && p.recordingsDir.length < 500 ? p.recordingsDir : '',
       realtime: p.realtime === true,
       audioApp: typeof p.audioApp === 'string' && /^[\w .()+-]{1,80}\.exe$/i.test(p.audioApp) ? p.audioApp : '',
-      keys: Object.fromEntries(['record', 'pick1', 'pick2'].map((k) => [k, KEY.test(p.keys?.[k]) ? p.keys[k] : ''])) };
+      // the pick keys are only taken while the pill shows a brief, so plain arrows are fine there
+      keys: Object.fromEntries(['record', 'pick1', 'pick2'].map((k) => [k, KEY.test(p.keys?.[k]) || (k !== 'record' && ARROW.test(p.keys?.[k])) ? p.keys[k] : ''])) };
+    const k = d.pilot.keys;  // one key, one job
+    if (k.pick1 === k.record) k.pick1 = '';
+    if (k.pick2 === k.record || k.pick2 === k.pick1) k.pick2 = '';
+    if (!k.pick1 && !k.pick2) Object.assign(k, { pick1: 'Left', pick2: 'Right' });
     const presentation = isObject(d.kneeboard.presentation) ? d.kneeboard.presentation : {};
     d.kneeboard.presentation = {
       readMode: presentation.readMode === true,

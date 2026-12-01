@@ -1,16 +1,54 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'"><title>JTAC Helper pill</title><link rel="stylesheet" href="shared.css"><script src="common.js" defer></script><script src="pill.js" defer></script>
 <style>
-html,body{background:transparent}
-.pill{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:22px;font-size:13px;user-select:none;overflow:hidden;transition:border-radius .25s ease}.pill.asking{border-radius:18px}.bar{height:42px;display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;flex:none}.ask{padding:0 10px 10px;display:flex;flex-direction:column;gap:6px;animation:grow .25s ease}@keyframes grow{from{opacity:0;transform:translateY(-6px)}}.ask-head{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--quiet);padding:0 4px}.ask-head b{color:var(--muted);font-weight:650}.ask-options{display:grid;grid-template-columns:1fr 1fr;gap:6px}.ask-options button{display:flex;align-items:center;gap:7px;min-width:0;height:34px;padding:0 10px;border-radius:10px;background:var(--raised);text-align:left}.ask-options button:hover{background:var(--accent-bg)}.ask-options span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}kbd{font:11px Jet;color:var(--quiet);border:1px solid var(--line);border-radius:5px;padding:0 5px;flex:none}#skip{font-size:11px;color:var(--quiet);padding:0 4px}
-.pill i{width:10px;height:10px;border-radius:50%;background:var(--quiet);flex:none}
-.pill.recording i{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+html,body{background:transparent;margin:0;overflow:hidden}
+:root{--island:var(--surface);--spring:cubic-bezier(.32,1.28,.48,1);--ease:cubic-bezier(.4,0,.2,1)}
+.stage{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:flex-start}
+.pill{display:flex;align-items:center;height:44px;box-sizing:border-box;background:var(--island);border:1px solid var(--line);border-radius:21px;font-size:13px;user-select:none;overflow:hidden;width:340px;transition:width .5s var(--spring)}
+.bar{display:flex;align-items:center;gap:8px;width:338px;flex:none;padding:0 5px 0 14px;box-sizing:border-box}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--quiet);flex:none;transition:background .2s}
+.recording .dot{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
-#state{font:12px Jet;color:var(--muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pill.recording #state{color:var(--text)}.pill:not(.recording) #state{font-family:inherit}
-#jtac{font-weight:650;padding:4px 10px;border-radius:14px}
+.mid{position:relative;flex:1;min-width:0;height:42px}
+#state{position:absolute;inset:0;line-height:42px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recording #state{font-family:Jet;color:var(--text)}
+.drum{position:absolute;inset:0;perspective:260px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
+.ring{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s var(--spring)}
+.it{position:absolute;top:0;left:50%;width:90px;margin-left:-45px;height:42px;line-height:42px;text-align:center;font-size:13px;color:var(--muted);backface-visibility:hidden;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .4s,color .4s;cursor:default}
+.it.on{color:var(--text);font-weight:650}
+.mid.status .drum,.mid:not(.status) #state{visibility:hidden}
+#jtac{font-weight:650;font-size:12px;padding:4px 8px;border-radius:12px;color:var(--text)}
 #jtac:empty{display:none}
-#record{padding:5px 14px;border-radius:16px;background:var(--accent-bg);color:var(--accent);font-weight:650;font-size:12px}
-.pill.recording #record{background:var(--accent);color:var(--bg)}
+#record{padding:6px 14px;border-radius:16px;background:var(--accent-bg);color:var(--accent);font-weight:650;font-size:12px;transition:background .2s,color .2s}
+.recording #record{background:var(--accent);color:var(--bg)}
+.rule{width:1px;height:18px;background:var(--line);flex:none}
+.plan{display:block;line-height:42px;padding:0 16px 0 14px;white-space:nowrap;max-width:900px;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.01em}
+.plan small{font:500 10px Jet;color:var(--accent);letter-spacing:.04em;margin-right:8px}
+.plan.none{color:var(--quiet);font-weight:500;text-transform:none}
+.stem{width:2px;height:0;border-radius:1px;background:var(--line);transition:height .25s var(--ease)}
+.sheet{width:260px;box-sizing:border-box;background:var(--island);border:1px solid var(--line);border-radius:18px;overflow:hidden;transform-origin:top center;transform:scale(.92) translateY(-8px);opacity:0;transition:transform .45s var(--spring),opacity .2s var(--ease)}
+.open .stem{height:8px}
+.open .sheet{transform:none;opacity:1}
+.rows{padding:9px 0 4px}
+.row{display:grid;grid-template-columns:24px 1fr;gap:6px;padding:1px 14px;font-size:13px;line-height:19px;font-weight:600;text-transform:uppercase}
+.row b{font:400 10px/19px Jet;color:var(--quiet)}
+.row.u span{color:var(--warn)}
+.row.empty span{color:var(--quiet);font-weight:400}
+.ask{margin:4px 8px 0;padding:8px 6px 6px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:6px}
+.ask-head{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--quiet);padding:0 4px}
+.ask-head b{color:var(--muted);font-weight:650}
+.ask-options{display:grid;gap:6px}
+.ask-options button{display:flex;align-items:flex-start;gap:8px;min-width:0;min-height:32px;padding:7px 8px;border-radius:10px;background:var(--raised);text-align:left;font-size:12px;line-height:17px}
+.ask-options button:hover{background:var(--accent-bg)}
+.ask-options span{min-width:0;overflow-wrap:anywhere}
+#skip{font-size:11px;color:var(--quiet);padding:0 2px}
+kbd{font:10px Jet;color:var(--quiet);border:1px solid var(--line);border-radius:5px;padding:0 4px;flex:none}
+.foot{display:flex;align-items:center;gap:5px;padding:6px 14px 10px;font-size:11px;color:var(--quiet)}
+.foot button{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--quiet);padding:2px 4px;border-radius:6px}.foot button:hover{color:var(--text);background:var(--raised)}#hide{margin-left:auto}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
-<body><div class="pill" id="pill"><div class="bar"><i></i><span id="state">Ready</span><button id="jtac" type="button" title="Switch JTAC"></button><button id="record" type="button">Record</button></div><div class="ask" id="ask" hidden><div class="ask-head"><b id="ask-row"></b><span><span id="ask-left"></span> · <button id="skip" type="button">Skip</button></span></div><div class="ask-options"><button id="opt0" type="button"><kbd></kbd><span></span></button><button id="opt1" type="button"><kbd></kbd><span></span></button></div></div></div></body></html>
+<body><div class="stage" id="stage">
+<div class="pill" id="pill"><div class="bar"><i class="dot"></i><div class="mid status" id="mid"><span id="state">Ready</span><div class="drum" id="drum"><div class="ring" id="ring"></div></div></div><button id="jtac" type="button" title="Switch JTAC"></button><button id="record" type="button">Record</button></div><span class="rule"></span><div class="plan" id="plan"></div></div>
+<span class="stem" id="stem"></span>
+<div class="sheet" id="sheet"><div class="rows" id="rows"></div><div class="ask" id="ask" hidden><div class="ask-head"><b id="ask-row"></b><span><span id="ask-left"></span> · <button id="skip" type="button">Skip</button></span></div><div class="ask-options"><button id="opt0" type="button"><kbd></kbd><span></span></button><button id="opt1" type="button"><kbd></kbd><span></span></button></div></div><div class="foot" id="foot"><button id="prev" type="button"><kbd id="k0"></kbd>previous</button><button id="hide" type="button"><kbd id="k1"></kbd>hide</button></div></div>
+</div></body></html>
